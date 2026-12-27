@@ -41,7 +41,8 @@ sample_secs = 60
 every_hours = 24                # 0 = off
 keep = 7
 
-[publish]                       # four numbers a day for the website's page of areas
+[publish]                       # join the public map: links and repeaters, never messages
+                                # or people. `microbbs publish show` prints what is sent
 name = ""                       # public name of this board, for example "Mill Hill"
 area = ""                       # town or region, for example "Kraków, Poland"
 url = ""                        # not open yet: the website will show the address

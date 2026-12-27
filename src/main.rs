@@ -29,7 +29,7 @@ microbbs [-c config.toml] <command>
   backup                           write a backup now
 
   mesh [1h|24h|7d] [json|csv]      full network statistics
-  publish show | now | delete      what goes to the website";
+  publish show | now | delete      what goes to the public map";
 
 fn main() {
     if let Err(e) = start() {
@@ -93,14 +93,17 @@ fn website(cfg: &Config, what: &str) -> Res<()> {
         return Err("publishing is off: nothing is sent. See [publish] in the config file".into());
     }
     match what {
-        "show" => print!("{}", publish::report(cfg, service::unix_now())?),
+        "show" => {
+            let hour = service::unix_now() / 3600;
+            print!("{}", publish::report(cfg, hour - 1, hour)?);
+        }
         "now" => {
             publish::now(cfg)?;
-            println!("Published as {}.", cfg.publish.name);
+            println!("On the map as {}.", cfg.publish.name);
         }
         _ => {
             publish::delete(cfg)?;
-            println!("Deleted from the website. To stay off it, empty [publish] in the config and restart the BBS.");
+            println!("Deleted from the map. To stay off it, empty [publish] in the config and restart the BBS.");
         }
     }
     Ok(())

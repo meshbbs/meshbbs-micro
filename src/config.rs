@@ -110,7 +110,7 @@ impl Plugin {
     }
 }
 
-/// Four numbers a day for the project's website. Off while this is empty.
+/// What the radio hears of the mesh, for the public map. Off while empty.
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Publish {

@@ -128,10 +128,19 @@ can be shared; a name is shown only when exactly one repeater matches.
 
 ## Publishing statistics
 
-Off by default, and there is nowhere to send them yet. A public map of
-repeaters and links is planned, for boards whose owners join. It will never
-show messages, people or their positions. `microbbs publish show` prints
-exactly what would be sent.
+Off by default. The public map is built but not online yet: until it is, there
+is no address to put in `[publish]`.
+
+Once joined, the board sends every hour what its radio heard: how many packets,
+which repeaters and links they used, and the repeaters' names and places from
+their own announcements. Never messages, people or their positions.
+
+```sh
+sudo -u meshbbs microbbs publish show     # exactly what is sent
+sudo -u meshbbs microbbs publish delete   # remove this board from the map
+```
+
+It needs `curl`, which Raspberry Pi OS has.
 
 ## Development
 

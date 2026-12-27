@@ -92,6 +92,8 @@ pub struct Contact {
     pub path_len: u8,
     pub name: String,
     pub last_advert: u32,
+    /// Where its own advert says it is, in millionths of a degree.
+    pub place: Option<(i32, i32)>,
     pub lastmod: u32,
 }
 
@@ -182,6 +184,10 @@ fn contact(f: &[u8]) -> Option<Contact> {
         path_len: f[35],
         name: clean(&f[100..132]),
         last_advert: u32le(&f[132..]),
+        place: match (u32le(&f[136..]) as i32, u32le(&f[140..]) as i32) {
+            (0, 0) => None,
+            (lat, lon) => (lat.abs() <= 90_000_000 && lon.abs() <= 180_000_000).then_some((lat, lon)),
+        },
         lastmod: u32le(&f[144..]),
     })
 }

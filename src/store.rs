@@ -639,15 +639,6 @@ impl Store {
         )
     }
 
-    /// How many people used the BBS since then.
-    pub fn count_active(&self, since: i64) -> Result<i64> {
-        self.db.query_row(
-            "SELECT COUNT(*) FROM users WHERE status <> 3 AND last_seen >= ?1",
-            [since],
-            |r| r.get(0),
-        )
-    }
-
     /// Writes a consistent copy while the BBS keeps running.
     pub fn backup(&self, to: &Path) -> Result<()> {
         self.db.execute("VACUUM INTO ?1", [to.to_string_lossy()])?;

@@ -82,6 +82,9 @@ const HOUR_MS: u64 = 3_600_000;
 const MAX_JOBS: usize = 50;
 const MAX_JOBS_EACH: usize = 3;
 
+/// Kind, name and place, from its own adverts.
+type Repeater = (u8, String, Option<(i32, i32)>);
+
 pub struct Engine {
     pub bbs: Bbs,
     cfg: Config,
@@ -97,7 +100,7 @@ pub struct Engine {
     /// Full keys by the six-byte prefix that messages carry. `None` means two
     /// contacts share it, so we can't tell who is writing.
     contacts: HashMap<Prefix, Option<PubKey>>,
-    repeaters: HashMap<PubKey, (u8, String)>,
+    repeaters: HashMap<PubKey, Repeater>,
     contacts_since: u32,
     unknown: VecDeque<InText>,
     seen: VecDeque<u64>,
@@ -362,17 +365,17 @@ impl Engine {
         }
         if matches!(c.kind, TYPE_REPEATER | TYPE_ROOM) {
             if let Some(m) = &self.mesh {
-                m.send(mesh::Msg::Node { ts: heard, key: c.key, kind: c.kind, label: c.name.clone() });
+                m.send(mesh::Msg::Node { ts: heard, key: c.key, kind: c.kind, label: c.name.clone(), place: c.place });
             }
-            self.repeaters.insert(c.key, (c.kind, c.name));
+            self.repeaters.insert(c.key, (c.kind, c.name, c.place));
         }
     }
 
     /// The radio only announces adverts whose signature it has checked.
     fn advert(&mut self, key: PubKey, now: Now) {
-        if let Some((kind, name)) = self.repeaters.get(&key) {
+        if let Some((kind, name, place)) = self.repeaters.get(&key) {
             if let Some(m) = &self.mesh {
-                m.send(mesh::Msg::Node { ts: now.unix, key, kind: *kind, label: name.clone() });
+                m.send(mesh::Msg::Node { ts: now.unix, key, kind: *kind, label: name.clone(), place: *place });
             }
         } else if self.sender(&key[..6].try_into().expect("six bytes")).is_none() {
             self.enqueue(Kind::Contact, cmd::get_contact(&key));

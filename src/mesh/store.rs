@@ -32,6 +32,9 @@ CREATE TABLE traffic(
 CREATE TABLE rollup(
   hour INTEGER NOT NULL, metric TEXT NOT NULL, item TEXT NOT NULL, n INTEGER NOT NULL,
   PRIMARY KEY(hour, metric, item)) WITHOUT ROWID;
+", "
+ALTER TABLE nodes ADD lat INTEGER;
+ALTER TABLE nodes ADD lon INTEGER;
 "];
 
 /// Pseudo packet types in the traffic table.
@@ -63,6 +66,8 @@ pub struct Node {
     pub kind: u8,
     pub label: String,
     pub last_seen: i64,
+    /// Millionths of a degree, from its own adverts.
+    pub place: Option<(i32, i32)>,
 }
 
 /// What the radio was doing over a period, counting only time we were
@@ -161,19 +166,32 @@ impl MeshStore {
     pub fn heard(&mut self, key: &[u8], kind: u8, label: &str, ts: i64) -> Result<()> {
         self.write()?
             .prepare_cached(
-                "INSERT INTO nodes VALUES(?1, ?2, ?3, ?4, ?4) ON CONFLICT(pubkey)
+                "INSERT INTO nodes(pubkey, kind, label, first_seen, last_seen) VALUES(?1, ?2, ?3, ?4, ?4) ON CONFLICT(pubkey)
                  DO UPDATE SET kind = ?2, label = ?3, last_seen = MAX(last_seen, ?4)",
             )?
             .execute(params![key, kind, label, ts])?;
         Ok(())
     }
 
+    pub fn place(&mut self, key: &[u8], place: Option<(i32, i32)>) -> Result<()> {
+        let (lat, lon) = place.unzip();
+        self.write()?
+            .prepare_cached("UPDATE nodes SET lat = ?2, lon = ?3 WHERE pubkey = ?1")?
+            .execute(params![key, lat, lon])?;
+        Ok(())
+    }
+
     // Reading
 
-    pub fn observations(&self, since: i64, mut each: impl FnMut(Obs)) -> Result<()> {
-        let mut q =
-            self.db.prepare_cached("SELECT width, hops, path, copies FROM obs WHERE ts >= ?1")?;
-        let mut rows = q.query([since])?;
+    pub fn observations(&self, since: i64, each: impl FnMut(Obs)) -> Result<()> {
+        self.observations_between(since, i64::MAX, each)
+    }
+
+    pub fn observations_between(&self, from: i64, to: i64, mut each: impl FnMut(Obs)) -> Result<()> {
+        let mut q = self
+            .db
+            .prepare_cached("SELECT width, hops, path, copies FROM obs WHERE ts >= ?1 AND ts < ?2")?;
+        let mut rows = q.query([from, to])?;
         while let Some(r) = rows.next()? {
             each(Obs { width: r.get(0)?, hops: r.get(1)?, path: r.get(2)?, copies: r.get(3)? });
         }
@@ -192,10 +210,14 @@ impl MeshStore {
     }
 
     pub fn coverage(&self, since: i64, longest_step: i64) -> Result<Coverage> {
+        self.coverage_between(since, i64::MAX, longest_step)
+    }
+
+    pub fn coverage_between(&self, from: i64, to: i64, longest_step: i64) -> Result<Coverage> {
         let mut q = self.db.prepare_cached(
-            "SELECT ts, uptime, noise, rx_air FROM samples WHERE ts >= ?1 ORDER BY ts",
+            "SELECT ts, uptime, noise, rx_air FROM samples WHERE ts >= ?1 AND ts <= ?2 ORDER BY ts",
         )?;
-        let mut rows = q.query([since])?;
+        let mut rows = q.query([from, to])?;
         let (mut out, mut last) = (Coverage::default(), None::<(i64, i64, i64)>);
         let (mut noise, mut n) = (0, 0);
         while let Some(r) = rows.next()? {
@@ -226,6 +248,15 @@ impl MeshStore {
             .collect()
     }
 
+    /// Every packet the radio reported in this hour, of any kind.
+    pub fn packets_in(&self, hour: i64) -> Result<i64> {
+        self.db.query_row(
+            "SELECT COALESCE(SUM(n), 0) FROM traffic WHERE hour = ?1 AND kind >= 0",
+            [hour],
+            |r| r.get(0),
+        )
+    }
+
     pub fn last_obs(&self) -> Result<Option<i64>> {
         self.db.query_row("SELECT MAX(ts) FROM obs", [], |r| r.get(0))
     }
@@ -233,9 +264,10 @@ impl MeshStore {
     /// Repeaters and room servers, most recently heard first.
     pub fn nodes(&self) -> Result<Vec<Node>> {
         self.db
-            .prepare_cached("SELECT pubkey, kind, label, last_seen FROM nodes ORDER BY last_seen DESC")?
+            .prepare_cached("SELECT pubkey, kind, label, last_seen, lat, lon FROM nodes ORDER BY last_seen DESC")?
             .query_map([], |r| {
-                Ok(Node { key: r.get(0)?, kind: r.get(1)?, label: r.get(2)?, last_seen: r.get(3)? })
+                let place = r.get::<_, Option<i32>>(4)?.zip(r.get(5)?);
+                Ok(Node { key: r.get(0)?, kind: r.get(1)?, label: r.get(2)?, last_seen: r.get(3)?, place })
             })?
             .collect()
     }

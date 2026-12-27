@@ -43,8 +43,8 @@ Deliberately different:
 | Packet parsing, deduplication, storage | done |
 | `mesh` reports, English and Polish, CSV and JSON export | done |
 | Test on real radios, then 48 hours listening on the Pi | needs hardware |
-| Public map: links in use, busiest repeaters, health of the mesh | next, for boards whose owners join |
-| An email when a repeater goes silent | next, together with the map |
+| Public map: links in use, busiest repeaters, health of the mesh | built, not online yet; for boards whose owners join |
+| An email when a repeater goes silent | built, needs a domain to send from |
 | Monitoring your own repeater | later, off by default |
 | Solar, news, public channel search | later, as plugins |
 

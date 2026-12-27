@@ -25,7 +25,7 @@ pub enum Msg {
     /// One received packet: `snr*4`, RSSI, raw bytes.
     Packet { ts: i64, snr4: i8, rssi: i8, raw: Vec<u8> },
     /// A repeater or room server whose advert the radio has verified.
-    Node { ts: i64, key: [u8; 32], kind: u8, label: String },
+    Node { ts: i64, key: [u8; 32], kind: u8, label: String, place: Option<(i32, i32)> },
     Sample(Sample),
     Report { now: i64, query: Query, lang: Lang, done: Box<dyn FnOnce(String) + Send> },
     Stop,
@@ -110,7 +110,9 @@ impl Worker {
     pub fn handle(&mut self, m: Msg) {
         let r = match m {
             Msg::Packet { ts, snr4, rssi, raw } => self.packet(ts, snr4, rssi, &raw),
-            Msg::Node { ts, key, kind, label } => self.store.heard(&key, kind, &label, ts),
+            Msg::Node { ts, key, kind, label, place } => {
+                self.store.heard(&key, kind, &label, ts).and_then(|()| self.store.place(&key, place))
+            }
             Msg::Sample(s) => self.sample(s),
             Msg::Report { now, query, lang, done } => {
                 let c = Context {
