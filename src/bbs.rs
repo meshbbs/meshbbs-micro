@@ -77,6 +77,7 @@ pub struct Bbs {
     /// The same by account name, and under "" for all of them together: new
     /// radio keys cost an attacker nothing.
     guessed: HashMap<String, VecDeque<i64>>,
+    joined: HashMap<(), VecDeque<i64>>,
     welcomed: HashMap<PubKey, VecDeque<i64>>,
     reports: VecDeque<i64>,
     report_by: HashMap<PubKey, i64>,
@@ -136,6 +137,7 @@ impl Bbs {
             recent: HashMap::new(),
             logins: HashMap::new(),
             guessed: HashMap::new(),
+            joined: HashMap::new(),
             welcomed: HashMap::new(),
             reports: VecDeque::new(),
             report_by: HashMap::new(),
@@ -449,6 +451,9 @@ impl Bbs {
                     return Ok(self.say(vec![text::REG_TAKEN.fill(lang, &[&name])]));
                 }
                 let owner = self.owners.contains(&who.key);
+                if !owner && !allow(&mut self.joined, (), now, 3600, 10) {
+                    return Ok(Reply::Silent);
+                }
                 let open = owner || !self.require_verify()?;
                 let level = match open {
                     _ if owner => Level::Sysop,
@@ -459,10 +464,14 @@ impl Bbs {
                 self.store.link_key(&who.key, id, now)?;
                 self.store.audit(now, name, "register", "")?;
                 if !open {
-                    let note = format!("{name} is waiting for approval: V {name}");
+                    let more = self.store.users("", UserFilter::Pending, 1000)?.len().saturating_sub(1);
+                    let note = match more {
+                        0 => format!("{name} is waiting for approval: V {name}"),
+                        n => format!("{name} is waiting for approval, and {n} more: PENDING"),
+                    };
                     for s in self.store.users("", UserFilter::Active, 1000)? {
                         if s.level == Level::Sysop {
-                            self.store.add_message(MAIL, BBS_USER, Some(s.id), &note, now)?;
+                            self.store.notify(s.id, &note, now)?;
                         }
                     }
                 }

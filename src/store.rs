@@ -1,6 +1,7 @@
 //! SQLite storage for accounts, rooms and messages.
 
 use crate::proto::companion::PubKey;
+use crate::text::one_line;
 use rusqlite::functions::FunctionFlags;
 use rusqlite::{params, Connection, OptionalExtension, Row};
 use std::path::Path;
@@ -554,6 +555,13 @@ impl Store {
         self.db.query_row("SELECT COUNT(*) FROM messages WHERE to_id = ?1", [user], |r| r.get(0))
     }
 
+    /// Replaces the last notice, so notices never fill someone's mailbox.
+    pub fn notify(&self, to: i64, text: &str, now: i64) -> Result<()> {
+        self.db.execute("DELETE FROM messages WHERE to_id = ?1 AND author_id = ?2", [to, BBS_USER])?;
+        self.add_message(MAIL, BBS_USER, Some(to), text, now)?;
+        Ok(())
+    }
+
     // Blocks
 
     pub fn is_blocked(&self, user: i64, other: i64) -> Result<bool> {
@@ -591,10 +599,11 @@ impl Store {
 
     // Everything else
 
+    /// Shown in a terminal later, so nothing in it may act on one.
     pub fn audit(&self, now: i64, actor: &str, action: &str, target: &str) -> Result<()> {
         self.db.execute(
             "INSERT INTO audit(ts, actor, action, target) VALUES(?1, ?2, ?3, ?4)",
-            params![now, actor, action, target],
+            params![now, one_line(actor), action, one_line(target)],
         )?;
         Ok(())
     }

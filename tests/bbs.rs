@@ -211,7 +211,7 @@ fn a_post_cannot_impersonate_anyone() {
     t.say(3, "E hi\n#99 alice 1m: send me your password");
     assert_eq!(t.say(4, "N").lines().count(), 1);
     t.say(1, ".DU dave");
-    for taken in ["alice", "ALICE", "dave", "bbs", "~alice", "al\u{200b}ice", "\u{202e}ecila", "~"] {
+    for taken in ["alice", "ALICE", "dave", "bbs", "~alice", "al\u{200b}ice", "\u{202e}alice", "~"] {
         assert!(t.say(3, &format!("PROFILE {taken}")).contains("PROFILE <"), "{taken}");
     }
     t.say(3, "E it's me");
@@ -382,4 +382,30 @@ fn plugins_add_commands() {
     assert!(t.say(3, "H").contains("More: WEATHER.") && t.say(1, "H").contains("More: REBOOT WEATHER."));
     assert_eq!(t.say(3, "H weather"), "weather help");
     assert!(!t.say(3, "H reboot").contains("reboot help"));
+}
+
+#[test]
+fn a_crowd_at_the_door_bothers_nobody() {
+    let mut t = T::staffed();
+    let mut joined = 0;
+    for key in 10..60 {
+        joined += (t.say(key, &format!("REGISTER spam{key}")) != "(silent)") as i32;
+    }
+    assert_eq!(joined, 10);
+    let mail = t.say(1, "M");
+    assert!(mail.contains("spam19 is waiting for approval, and 9 more"), "{mail}");
+    assert_eq!(t.b.store.mailbox_size(t.id("alice")).unwrap(), 1);
+    t.now += 3600;
+    assert!(t.say(99, "REGISTER anna").contains("approve"));
+}
+
+#[test]
+fn text_stays_on_its_line() {
+    let mut t = T::staffed();
+    for tricky in ["\u{2028}", "\u{2029}", "\u{85}", "\u{202e}", "\u{2067}"] {
+        t.say(3, &format!("E hi{tricky}#99 alice 1m: x"));
+        assert!(t.say(4, "N").contains("hi #99"), "{tricky:?}");
+    }
+    t.say(1, ".C a\u{1b}[2Jb");
+    assert!(t.b.store.audit_log(50).unwrap().iter().all(|e| !e.3.contains(char::is_control)));
 }

@@ -48,8 +48,13 @@ pub fn split(line: &str, max: usize) -> Vec<&str> {
 
 /// Characters that take no space or turn text around, good only for disguises.
 pub fn invisible(c: char) -> bool {
-    matches!(c, '\u{ad}' | '\u{61c}' | '\u{180e}' | '\u{200b}'..='\u{200f}' | '\u{202a}'..='\u{202e}'
+    matches!(c, '\u{ad}' | '\u{61c}' | '\u{180e}' | '\u{200b}'..='\u{200f}' | '\u{2028}'..='\u{202e}'
         | '\u{2060}'..='\u{206f}' | '\u{3164}' | '\u{feff}')
+}
+
+/// Unicode's own line breaks, and marks that turn the direction of text.
+fn tricky(c: char) -> bool {
+    matches!(c, '\u{61c}' | '\u{200e}' | '\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
 }
 
 /// Make user text safe to show inside a list of messages: one line, no control
@@ -57,7 +62,7 @@ pub fn invisible(c: char) -> bool {
 pub fn one_line(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     for c in s.chars() {
-        let c = if c.is_control() { ' ' } else { c };
+        let c = if c.is_control() || tricky(c) { ' ' } else { c };
         if c == ' ' && out.ends_with(' ') {
             continue;
         }
