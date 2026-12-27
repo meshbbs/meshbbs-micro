@@ -1,0 +1,55 @@
+# Copy to /etc/meshbbs/config.toml. Everything here is optional; the values shown
+# are the defaults unless a comment says otherwise.
+
+[bbs]
+name = "MeshBBS"
+label = "Mesh"                  # short name used in network reports
+data_dir = "/var/lib/meshbbs"
+language = "en"                 # en or pl; each user can change their own
+require_verify = true           # new accounts wait for an aide
+guest_room = ""                 # a room open to people still waiting
+max_message_bytes = 600
+max_mailbox = 50
+source_url = ""                 # where users can get the source (AGPL)
+
+[radio]
+port = "/dev/ttyACM0"           # better: /dev/serial/by-id/usb-...
+baud = 115200
+tcp = ""                        # or a radio on Wi-Fi, for example "192.168.1.50:5000"
+bluetooth = ""                  # or a paired radio, for example "F4:12:FA:01:02:03"
+sync_clock = true
+
+[tx]
+max_airtime_percent = 5.0       # of each rolling hour, for everything we send
+dm_bytes = 150                  # the firmware's limit is 160
+max_parts = 3                   # most messages in answer to one command
+commands_per_min = 10           # per person; more are ignored silently
+advert_on_start = false         # true transmits once, unasked, at startup
+
+[mesh]                          # the passive network observatory
+enabled = true
+report_bytes = 120
+user_interval_secs = 30         # one report per person in this time
+reports_per_min = 6             # for everyone together
+observation_days = 7
+rollup_days = 30
+max_mb = 100
+dedup_secs = 300
+sample_secs = 60
+
+[backup]
+every_hours = 24                # 0 = off
+keep = 7
+
+[publish]                       # four numbers a day for the website's page of areas
+name = ""                       # public name of this board, for example "Mill Hill"
+area = ""                       # town or region, for example "Kraków, Poland"
+url = ""                        # not open yet: the website will show the address
+
+# Commands of your own: README.md explains. For example, for WEATHER <town>:
+#
+# [plugins.weather]
+# run = "/usr/local/lib/meshbbs/weather"
+# help = "WEATHER <town>"
+# level = "user"                # who may use it: user, aide or sysop
+# seconds = 10                  # stopped after this long, 30 at most

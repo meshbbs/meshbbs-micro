@@ -1,0 +1,35 @@
+[package]
+name = "meshbbs"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.80"
+license = "AGPL-3.0-or-later"
+description = "A small, quiet bulletin board and network observatory for MeshCore"
+publish = false
+
+[lib]
+name = "meshbbs"
+path = "src/lib.rs"
+
+[[bin]]
+name = "microbbs"
+path = "src/main.rs"
+
+[dependencies]
+argon2 = "0.5"
+blake2 = "0.10"
+getrandom = "0.2"
+hmac = "0.12"
+libc = "0.2"
+rusqlite = { version = "0.32", features = ["bundled", "functions"] }
+serde = { version = "1", features = ["derive"] }
+serial2 = "0.2"
+sha2 = "0.10"
+signal-hook = { version = "0.3", default-features = false, features = ["iterator"] }
+toml = { version = "0.8", default-features = false, features = ["parse"] }
+
+[profile.release]
+opt-level = "s"
+lto = "fat"
+codegen-units = 1
+strip = true

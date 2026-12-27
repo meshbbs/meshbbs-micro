@@ -1,0 +1,91 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: rustup toolchain install stable --profile minimal --component clippy
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - run: cargo test --locked --no-fail-fast
+      - run: cargo clippy --locked --all-targets -- -D warnings
+      - run: python3 -m py_compile plugins/weather
+
+  program:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: arm64, target: aarch64-unknown-linux-musl }
+          - { name: armv6, target: arm-unknown-linux-musleabihf }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - run: pip install cargo-zigbuild==0.25.1 ziglang==0.17.1
+      - run: rustup toolchain install stable --profile minimal --target ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: ${{ matrix.target }}
+      - run: cargo zigbuild --locked --release --target ${{ matrix.target }}
+      - name: Does it start on its own kind of processor?
+        run: |
+          mkdir out
+          cp target/${{ matrix.target }}/release/microbbs out/microbbs-${{ matrix.name }}
+          ls -l out
+          run=
+          if [ ${{ matrix.name }} = armv6 ]; then
+            sudo apt-get update -q && sudo apt-get install -qy qemu-user
+            run="qemu-arm -cpu arm1176"   # the first Pi Zero
+          fi
+          $run out/microbbs-${{ matrix.name }} version
+          $run out/microbbs-${{ matrix.name }} -c config.example.toml check
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: microbbs-${{ matrix.name }}
+          path: out/
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [test, program]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: out
+          merge-multiple: true
+      - run: |
+          test "v$(cargo metadata --no-deps --format-version 1 | jq -r .packages[0].version)" = "$GITHUB_REF_NAME"
+          python3 tools/licenses.py > out/THIRD-PARTY.txt
+          cp deploy/microbbs.service config.example.toml plugins/weather out/
+          cd out
+          sha256sum * > SHA256SUMS
+          gh release create "$GITHUB_REF_NAME" * --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes \
+            --notes "Not tried with a real radio yet. microbbs-armv6 runs on every Pi, microbbs-arm64 on those where uname -m says aarch64."
+        env:
+          GH_TOKEN: ${{ github.token }}

@@ -1,0 +1,30 @@
+[Unit]
+Description=MeshCore bulletin board
+# The Pi has no clock battery: wait until the time is right
+Wants=time-sync.target
+After=time-sync.target bluetooth.service
+StartLimitIntervalSec=300
+StartLimitBurst=10
+
+[Service]
+User=meshbbs
+SupplementaryGroups=dialout
+ExecStart=/usr/local/bin/microbbs run
+Restart=always
+RestartSec=5
+StateDirectory=meshbbs
+StateDirectoryMode=0700
+UMask=0077
+MemoryMax=64M
+
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_BLUETOOTH
+RestrictSUIDSGID=yes
+
+[Install]
+WantedBy=multi-user.target
