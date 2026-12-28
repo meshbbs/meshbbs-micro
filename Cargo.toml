@@ -25,7 +25,7 @@ rusqlite = { version = "0.32", features = ["bundled", "functions"] }
 serde = { version = "1", features = ["derive"] }
 serial2 = "0.2"
 sha2 = "0.10"
-signal-hook = { version = "0.3", default-features = false, features = ["iterator"] }
+signal-hook = { version = "0.4", default-features = false, features = ["iterator"] }
 toml = { version = "0.8", default-features = false, features = ["parse"] }
 
 [profile.release]
