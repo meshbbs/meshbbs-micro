@@ -111,7 +111,7 @@ impl Plugin {
 }
 
 /// What the radio hears of the mesh, for the public map. Off while empty.
-#[derive(Debug, Clone, Default, Deserialize)]
+#[derive(Debug, Clone, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Publish {
     /// Public name of this board.
@@ -119,6 +119,12 @@ pub struct Publish {
     /// Town or region. Boards with the same one are shown together.
     pub area: String,
     pub url: String,
+}
+
+impl Default for Publish {
+    fn default() -> Self {
+        Publish { name: String::new(), area: String::new(), url: "https://meshbbs.org/api/report".into() }
+    }
 }
 
 impl Default for Bbs {
@@ -241,7 +247,7 @@ impl Config {
             }
         }
         let p = &self.publish;
-        if [&p.name, &p.area, &p.url].iter().any(|s| !s.is_empty()) {
+        if !p.name.is_empty() || !p.area.is_empty() {
             let fine = |s: &str, most| {
                 (2..=most).contains(&s.chars().count())
                     && s.trim() == s
@@ -314,6 +320,7 @@ mod tests {
         let site = "https://example.org/publish";
         publish("Mill Hill 2", "Kraków, Poland", site).unwrap();
         publish("", "", "").unwrap();
+        Config::parse("[publish]\nname = 'Hill'\narea = 'Town'").unwrap();
         for (n, a, u) in [
             ("Hill", "", site), ("", "Town", site), ("Hill", "Town", ""), ("<b>x", "Town", site), ("Hill", "a\\nb", site),
             (" Hill", "Town", site), ("Hill", "Town", "http://example.org"), ("Hill", "Town", "https://a b"),

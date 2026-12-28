@@ -45,7 +45,7 @@ keep = 7
                                 # or people. `microbbs publish show` prints what is sent
 name = ""                       # public name of this board, for example "Mill Hill"
 area = ""                       # town or region, for example "Kraków, Poland"
-url = ""                        # not open yet: the website will show the address
+url = "https://meshbbs.org/api/report"
 
 # Commands of your own: README.md explains. For example, for WEATHER <town>:
 #

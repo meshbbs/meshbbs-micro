@@ -4,7 +4,7 @@ A bulletin board for [MeshCore](https://meshcore.io) radios that a Raspberry Pi
 hardly notices: rooms, private mail, search and network statistics in 3 MB of
 memory. People use it by messaging it from the MeshCore app they already have.
 
-**[Install it](https://meshbbs.github.io/#pi)**. It has not been tried with a
+**[Install it](https://meshbbs.org/#pi)**. It has not been tried with a
 real radio yet, only with a simulated one on an emulated Pi Zero.
 
 It is quiet: it transmits only to answer someone, or when the sysop sends
@@ -128,12 +128,19 @@ can be shared; a name is shown only when exactly one repeater matches.
 
 ## Publishing statistics
 
-Off by default. The public map is built but not online yet: until it is, there
-is no address to put in `[publish]`.
+Off by default. To put your board on [the public map](https://meshbbs.org/map),
+add this to `/etc/meshbbs/config.toml` with your own names, and restart it:
 
-Once joined, the board sends every hour what its radio heard: how many packets,
-which repeaters and links they used, and the repeaters' names and places from
-their own announcements. Never messages, people or their positions.
+```toml
+[publish]
+name = "Mill Hill"
+area = "Kraków, Poland"
+```
+
+Every hour the board then sends what its radio heard: how many packets, which
+repeaters and links they used, and the repeaters' names and places from their
+own announcements. Never messages, people or their positions. It shows up after
+its third report.
 
 ```sh
 sudo -u meshbbs microbbs publish show     # exactly what is sent
