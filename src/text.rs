@@ -220,6 +220,8 @@ phrases! {
     // Errors
     PLUGIN_BAD: "{} didn't work. Try again later.", "{} nie dziala. Sprobuj pozniej.";
     PLUGIN_BUSY: "Busy. Try again in a minute.", "Zajete. Sprobuj za minute.";
+    PLUGIN_ENOUGH: "Enough of that for now. Try again in an hour.", "Na razie wystarczy. Sprobuj za godzine.";
+    SEEN: "last here {} ago", "ostatnio {} temu";
     PLUGINS: "More: {}. H <word> explains", "Wiecej: {}. H <slowo> wyjasnia";
     UNKNOWN: "Unknown command. H = help", "Nieznane polecenie. H = pomoc";
     OOPS: "Something went wrong. Try again later.", "Cos poszlo nie tak. Sprobuj pozniej.";

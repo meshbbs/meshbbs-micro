@@ -242,7 +242,7 @@ mod tests {
         s.create_user("alice", Level::User, NOW).unwrap();
         let r = report(&cfg, h, h + 1).unwrap();
         let (head, rest) = r.split_once("\nname ").unwrap();
-        assert_eq!(head.len(), "MicroBBS 0.2.0\nid ".len() + 32);
+        assert_eq!(head.len(), "MicroBBS 0.3.0\nid ".len() + 32);
         let expected = format!(
             "Mill Hill\narea Łódź, Poland\n\
              repeater a309090909090909 50.06143 -19.93700 node 0 hour 1\n\

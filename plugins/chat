@@ -1,0 +1,7 @@
+#!/bin/sh
+# A chatbot: a radio operator with opinions, who is called whatever this plugin
+# is called in the settings. Needs internet and curl.
+#
+# meshbbs.org gets the text, that name and this board's internet address, but not
+# who asked, and has an AI at Cloudflare answer. The answer fits in one message.
+exec curl -sSf --max-time 20 -H "Accept-Language: $MESHBBS_LANG" -H "X-Name: $MESHBBS_COMMAND" --data-binary @- https://meshbbs.org/api/chat

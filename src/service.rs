@@ -117,7 +117,7 @@ pub fn run(cfg: Config) -> Res<()> {
                 engine.disconnected();
             }
             Ok(Event::Report { to, text }) => engine.report(to, text, now()),
-            Ok(Event::Plugin { to, text }) => engine.plugin(to, text, now()),
+            Ok(Event::Plugin { to, text, messages }) => engine.plugin(to, text, messages, now()),
             Ok(Event::Local { request, answer }) => engine.local(&request, answer, now()),
             Ok(Event::Shutdown) | Err(RecvTimeoutError::Disconnected) => break,
             // Left over from an earlier connection

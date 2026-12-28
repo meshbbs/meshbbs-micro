@@ -54,3 +54,18 @@ url = "https://meshbbs.org/api/report"
 # help = "WEATHER <town>"
 # level = "user"                # who may use it: user, aide or sysop
 # seconds = 10                  # stopped after this long, 30 at most
+# messages = 3                  # longest answer, in radio messages
+# per_person = 20               # answers an hour to one person
+# per_board = 60                # and to everybody together
+#
+# HURTZ <anything>, a chatbot with opinions. README.md says what leaves the board.
+# To call him something else, change the name in the first line:
+#
+# [plugins.hurtz]
+# run = "/usr/local/lib/meshbbs/chat"
+# also = ["hertz"]              # other words for the same command
+# help = "Write anything after it. An AI on the internet answers"
+# seconds = 25
+# messages = 1
+# per_person = 6
+# per_board = 30

@@ -79,6 +79,9 @@ pub struct Bbs {
     guessed: HashMap<String, VecDeque<i64>>,
     joined: HashMap<(), VecDeque<i64>>,
     welcomed: HashMap<PubKey, VecDeque<i64>>,
+    /// Questions to plugins, by plugin and person. Person 0 is everybody.
+    asked: HashMap<(String, i64), VecDeque<i64>>,
+    refused: HashMap<(String, i64), VecDeque<i64>>,
     reports: VecDeque<i64>,
     report_by: HashMap<PubKey, i64>,
     owners: HashSet<PubKey>,
@@ -109,8 +112,8 @@ const TOPICS: &[(&str, Level, T)] = &[
         "M otwiera poczte. Tam: E <nazwa> <tekst> wysyla, N nowe, R starsze, D <id> kasuje",
     )),
     ("PEOPLE", Level::User, T(
-        "W active now, U [text] accounts, WHOIS <name>, B <name> block or unblock",
-        "W aktywni, U [tekst] konta, WHOIS <nazwa>, B <nazwa> blokuj lub odblokuj",
+        "W active now, U [text] accounts, SEEN <name>, B <name> block or unblock",
+        "W aktywni, U [tekst] konta, SEEN <nazwa>, B <nazwa> blokuj lub odblokuj",
     )),
     ("ACCT", Level::Unapproved, T(
         "WHOAMI, PROFILE <name shown>, LANG en|pl, PASSWD <new> to add a device, Q unlink this device",
@@ -139,6 +142,8 @@ impl Bbs {
             guessed: HashMap::new(),
             joined: HashMap::new(),
             welcomed: HashMap::new(),
+            asked: HashMap::new(),
+            refused: HashMap::new(),
             reports: VecDeque::new(),
             report_by: HashMap::new(),
             owners: HashSet::new(),
@@ -411,10 +416,20 @@ impl Bbs {
                 self.sessions.remove(&u.id);
                 self.say(t(text::LOGOUT_OK))
             }
-            _ if self.cfg.plugins.contains_key(&verb.to_lowercase()) => {
-                let name = verb.to_lowercase();
+            _ if self.cfg.plugin(verb).is_some() => {
+                let name = self.cfg.plugin(verb).expect("just checked").0.clone();
                 if u.level < self.cfg.plugins[&name].level() {
                     return Ok(self.say(t(text::DENIED)));
+                }
+                let (person, board) = (self.cfg.plugins[&name].per_person, self.cfg.plugins[&name].per_board);
+                if !allow(&mut self.asked, (name.clone(), u.id), now, 3600, person)
+                    || !allow(&mut self.asked, (name.clone(), 0), now, 3600, board)
+                {
+                    // Told once an hour: more would spend the airtime this saves
+                    if !allow(&mut self.refused, (name, u.id), now, 3600, 1) {
+                        return Ok(Reply::Silent);
+                    }
+                    return Ok(self.say(t(text::PLUGIN_ENOUGH)));
                 }
                 return Ok(Reply::Plugin(Call { name, text: one_line(arg), user: u.name, level: u.level, lang }));
             }
@@ -552,7 +567,7 @@ impl Bbs {
         if let Some((_, _, t)) = TOPICS.iter().find(|(n, l, _)| *n == arg && *l <= u.level) {
             return self.say(vec![t.get(lang).into()]);
         }
-        if let Some(p) = self.cfg.plugins.get(&arg.to_lowercase()).filter(|p| p.level() <= u.level) {
+        if let Some((_, p)) = self.cfg.plugin(&arg).filter(|(_, p)| p.level() <= u.level) {
             return self.say(vec![if p.help.is_empty() { arg } else { p.help.clone() }]);
         }
         let mut s = HELP.get(lang).to_string();
@@ -807,7 +822,7 @@ impl Bbs {
                 let names: Vec<_> = people.iter().map(|p| p.name.clone()).collect();
                 self.list(u.id, vec![names.join(", ")], lang)
             }
-            "WHOIS" if approved => {
+            "WHOIS" | "SEEN" if approved => {
                 let Some(p) = self.store.user_by_name(arg)? else {
                     return Ok(Some(self.say(vec![text::NO_USER.fill(lang, &[&arg])])));
                 };
@@ -816,7 +831,7 @@ impl Bbs {
                     Status::Active => String::new(),
                     _ => " [banned]".into(),
                 };
-                let seen = ago(now - p.last_seen);
+                let seen = text::SEEN.fill(lang, &[&ago(now - p.last_seen)]);
                 self.say(vec![format!("{}{shown} ({}){status}, {seen}", p.name, p.level.name())])
             }
             "B" if approved => {

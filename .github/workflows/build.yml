@@ -27,7 +27,7 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - run: cargo test --locked --no-fail-fast
       - run: cargo clippy --locked --all-targets -- -D warnings
-      - run: python3 -m py_compile plugins/weather
+      - run: python3 -m py_compile plugins/weather && sh -n plugins/chat
 
   program:
     runs-on: ubuntu-24.04-arm
@@ -82,7 +82,7 @@ jobs:
       - run: |
           test "v$(cargo metadata --no-deps --format-version 1 | jq -r .packages[0].version)" = "$GITHUB_REF_NAME"
           python3 tools/licenses.py > out/THIRD-PARTY.txt
-          cp deploy/microbbs.service config.example.toml plugins/weather out/
+          cp deploy/microbbs.service config.example.toml plugins/weather plugins/chat out/
           cd out
           sha256sum * > SHA256SUMS
           gh release create "$GITHUB_REF_NAME" * --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes \

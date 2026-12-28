@@ -91,16 +91,32 @@ pub struct Backup {
 pub struct Plugin {
     /// Full path of the program.
     pub run: String,
+    /// Other words for the same command.
+    pub also: Vec<String>,
     pub help: String,
     /// Who may use it: user, aide or sysop.
     pub level: String,
     /// It is stopped after this long.
     pub seconds: u64,
+    /// Longest answer, in radio messages.
+    pub messages: usize,
+    /// Answers an hour, to one person and to everybody together.
+    pub per_person: usize,
+    pub per_board: usize,
 }
 
 impl Default for Plugin {
     fn default() -> Self {
-        Plugin { run: String::new(), help: String::new(), level: "user".into(), seconds: 10 }
+        Plugin {
+            run: String::new(),
+            also: Vec::new(),
+            help: String::new(),
+            level: "user".into(),
+            seconds: 10,
+            messages: 3,
+            per_person: 20,
+            per_board: 60,
+        }
     }
 }
 
@@ -184,6 +200,12 @@ impl Default for Backup {
 }
 
 impl Config {
+    /// The plugin that answers to this word, in any case.
+    pub fn plugin(&self, word: &str) -> Option<(&String, &Plugin)> {
+        let word = word.to_lowercase();
+        self.plugins.iter().find(|(name, p)| **name == word || p.also.contains(&word))
+    }
+
     pub fn parse(text: &str) -> Result<Config, String> {
         let c: Config = toml::from_str(text).map_err(|e| e.to_string())?;
         c.check()?;
@@ -232,18 +254,27 @@ impl Config {
             return bad("mesh.sample_secs and mesh.dedup_secs must be 10 to 3600");
         }
         for (name, p) in &self.plugins {
-            let plain = name.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit());
-            if !(3..=12).contains(&name.len()) || !plain || name.parse::<u64>().is_ok() {
-                return Err(format!("plugins.{name}: the name must be 3 to 12 small letters or digits"));
-            }
-            if crate::plugin::BUILT_IN.contains(&name.to_uppercase().as_str()) {
-                return Err(format!("plugins.{name}: the BBS has a command with that name"));
+            for word in std::iter::once(name).chain(&p.also) {
+                let plain = word.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit());
+                if !(3..=12).contains(&word.len()) || !plain || word.parse::<u64>().is_ok() {
+                    return Err(format!("plugins.{name}: {word:?} must be 3 to 12 small letters or digits"));
+                }
+                if crate::plugin::BUILT_IN.contains(&word.to_uppercase().as_str()) {
+                    return Err(format!("plugins.{name}: the BBS has a command {word}"));
+                }
+                let uses = |(n, p): (&String, &Plugin)| (n == word) as usize + p.also.iter().filter(|a| *a == word).count();
+                if self.plugins.iter().map(uses).sum::<usize>() > 1 {
+                    return Err(format!("plugins.{name}: {word} is there twice"));
+                }
             }
             if !p.run.starts_with('/') || !(1..=30).contains(&p.seconds) || p.help.len() > self.tx.dm_bytes {
                 return Err(format!("plugins.{name}: run must be a full path, seconds 1 to 30, help one message"));
             }
             if !matches!(Level::parse(&p.level), Some(l) if l >= Level::User) {
                 return Err(format!("plugins.{name}: level must be user, aide or sysop"));
+            }
+            if p.messages == 0 || p.per_person == 0 || p.per_board == 0 {
+                return Err(format!("plugins.{name}: messages, per_person and per_board must be at least 1"));
             }
         }
         let p = &self.publish;
@@ -310,7 +341,8 @@ mod tests {
         Config::parse("[plugins.dice]\nrun = '/bin/dice'\n[plugins.sun2]\nrun = '/x'\nlevel = 'aide'\nseconds = 30").unwrap();
         for bad in [
             "[plugins.dice]", "[plugins.dice]\nrun = 'dice'", "[plugins.Dice]\nrun = '/x'", "[plugins.mesh]\nrun = '/x'",
-            "[plugins.k]\nrun = '/x'", "[plugins.dice]\nrun = '/x'\nlevel = 'unapproved'", "[plugins.dice]\nrun = '/x'\nseconds = 99",
+            "[plugins.dice]\nrun = '/x'\nalso = ['mesh']", "[plugins.dice]\nrun = '/x'\nalso = ['dice']", "[plugins.dice]\nrun = '/x'\nalso = ['roll']\n[plugins.roll]\nrun = '/x'",
+            "[plugins.k]\nrun = '/x'", "[plugins.dice]\nrun = '/x'\nlevel = 'unapproved'", "[plugins.dice]\nrun = '/x'\nseconds = 99", "[plugins.dice]\nrun = '/x'\nmessages = 0",
         ] {
             assert!(Config::parse(bad).is_err(), "{bad}");
         }

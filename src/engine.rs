@@ -31,7 +31,7 @@ pub enum Event {
     LinkDown(u64, String),
     Report { to: PubKey, text: String },
     /// What a plugin printed.
-    Plugin { to: PubKey, text: String },
+    Plugin { to: PubKey, text: String, messages: usize },
     Local { request: String, answer: Sender<String> },
     Shutdown,
 }
@@ -438,8 +438,9 @@ impl Engine {
             }
             Reply::Plugin(call) => {
                 let events = self.events.clone();
+                let messages = self.cfg.plugins.get(&call.name).map_or(1, |p| p.messages);
                 plugin::start(&self.cfg, call, move |text| {
-                    let _ = events.send(Event::Plugin { to: key, text });
+                    let _ = events.send(Event::Plugin { to: key, text, messages });
                 });
             }
             Reply::Silent => {}
@@ -451,9 +452,9 @@ impl Engine {
         self.pump(now);
     }
 
-    pub fn plugin(&mut self, to: PubKey, text: String, now: Now) {
+    pub fn plugin(&mut self, to: PubKey, text: String, messages: usize, now: Now) {
         let mut parts = crate::text::pack(&[text], self.cfg.tx.dm_bytes);
-        parts.truncate(self.cfg.tx.max_parts);
+        parts.truncate(messages.min(self.cfg.tx.max_parts));
         self.post(to, parts.into_iter().map(|text| Part { text, mark: None }).collect(), Class::Reply, now);
         self.pump(now);
     }

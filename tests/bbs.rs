@@ -19,7 +19,11 @@ impl T {
 
     /// alice is a sysop, bob an aide, carol and dave users. Keys 1 to 4.
     fn staffed() -> T {
-        let t = T::new(|_| {});
+        T::staffed_with(|_| {})
+    }
+
+    fn staffed_with(edit: impl FnOnce(&mut Config)) -> T {
+        let t = T::new(edit);
         for (n, name, l) in [
             (1, "alice", Level::Sysop),
             (2, "bob", Level::Aide),
@@ -368,7 +372,7 @@ fn odd_input() {
 fn plugins_add_commands() {
     let mut t = T::new(|c| {
         for (name, level) in [("weather", "user"), ("reboot", "sysop")] {
-            let p = Plugin { run: "/x".into(), help: format!("{name} help"), level: level.into(), seconds: 1 };
+            let p = Plugin { run: "/x".into(), help: format!("{name} help"), level: level.into(), ..Default::default() };
             c.plugins.insert(name.into(), p);
         }
     });
@@ -382,6 +386,31 @@ fn plugins_add_commands() {
     assert!(t.say(3, "H").contains("More: WEATHER.") && t.say(1, "H").contains("More: REBOOT WEATHER."));
     assert_eq!(t.say(3, "H weather"), "weather help");
     assert!(!t.say(3, "H reboot").contains("reboot help"));
+}
+
+#[test]
+fn seen_says_when_someone_was_last_here() {
+    let mut t = T::staffed();
+    t.say(4, "K");
+    t.now += 3 * 3600;
+    assert_eq!(t.say(3, "SEEN dave"), "dave (user), last here 3h ago");
+    assert_eq!(t.say(3, "WHOIS dave"), "dave (user), last here 3h ago");
+    assert!(!t.say(9, "SEEN dave").contains("ago"), "only for members");
+}
+
+#[test]
+fn nobody_can_wear_a_plugin_out() {
+    let p = Plugin { run: "/x".into(), also: vec!["hertz".into()], per_person: 3, per_board: 5, ..Default::default() };
+    let mut t = T::staffed_with(|c| drop(c.plugins.insert("hurtz".into(), p)));
+    for _ in 0..3 {
+        assert_eq!(t.say(3, "HERTZ hi"), "hurtz(hi) for carol", "the other word is the same command");
+    }
+    assert!(t.say(3, "HURTZ hi").contains("in an hour"));
+    assert_eq!(t.say(3, "HURTZ hi"), "(silent)", "told once");
+    assert!(t.say(1, "HURTZ a").starts_with("hurtz(") && t.say(1, "HURTZ b").starts_with("hurtz("));
+    assert!(t.say(1, "HURTZ c").contains("in an hour"), "the board has a limit too");
+    t.now += 3600;
+    assert!(t.say(3, "HURTZ hi").starts_with("hurtz("));
 }
 
 #[test]

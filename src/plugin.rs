@@ -19,7 +19,7 @@ use std::time::Duration;
 pub const BUILT_IN: &[&str] = &[
     "ABOUT", "ACCT", "AIDE", "ALL", "BAN", "BANNED", "CANCEL", "CLOSEACCESS", "GUESTROOM", "HELP", "LANG", "LOGIN",
     "LOGOUT", "MAIL", "MESH", "OPENACCESS", "PASSWD", "PENDING", "PEOPLE", "PING", "PROFILE", "READ", "REGISTER",
-    "SEARCH", "STATS", "STOP", "SYSOP", "TIMEOUT", "UNBAN", "WHOAMI", "WHOIS", "WRITE",
+    "SEARCH", "SEEN", "STATS", "STOP", "SYSOP", "TIMEOUT", "UNBAN", "WHOAMI", "WHOIS", "WRITE",
 ];
 
 /// Most programs running at once: a Pi Zero is small.
@@ -62,12 +62,13 @@ fn run(cfg: &Config, call: &Call) -> Result<String, String> {
     // A folder of its own, to keep things in
     let dir = cfg.bbs.data_dir.join("plugins").join(&call.name);
     std::fs::DirBuilder::new().recursive(true).mode(0o700).create(&dir).map_err(err)?;
-    let most = cfg.tx.dm_bytes * cfg.tx.max_parts;
+    let most = cfg.tx.dm_bytes * p.messages.min(cfg.tx.max_parts);
     let mut child = Command::new(&p.run)
         .env_clear()
         .env("PATH", "/usr/local/bin:/usr/bin:/bin")
         .env("LANG", "C.UTF-8")
         .env("HOME", &dir)
+        .env("MESHBBS_COMMAND", &call.name)
         .env("MESHBBS_USER", &call.user)
         .env("MESHBBS_LEVEL", call.level.name())
         .env("MESHBBS_LANG", call.lang.code())

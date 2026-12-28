@@ -93,12 +93,16 @@ run = "/usr/local/lib/meshbbs/hello"
 help = "HELLO <text>"           # what H HELLO answers
 level = "user"                  # who may use it: user, aide or sysop
 seconds = 10                    # stopped after this long, 30 at most
+messages = 3                    # longest answer, in radio messages
+per_person = 20                 # answers an hour to one person
+per_board = 60                  # and to everybody together
 ```
 
 - What the person typed is the program's input, as one line. It is never part
   of a command line, but it comes from a stranger, so quote it.
 - What the program prints is the answer. `MESHBBS_BYTES` says how much fits; the
   rest is cut off. If it fails or prints nothing, the person is told so.
+- `MESHBBS_COMMAND` is the plugin's name in the settings.
 - `MESHBBS_USER`, `MESHBBS_LEVEL` and `MESHBBS_LANG` (`en` or `pl`) say who is
   asking. The program starts in a folder of its own, where it can keep files.
 - It runs only when someone asks, two at most at the same time, and can't send
@@ -108,6 +112,31 @@ seconds = 10                    # stopped after this long, 30 at most
 
 [plugins/weather](plugins/weather) is a real one: `WEATHER Kraków` answers with
 today and tomorrow. It needs internet.
+
+### Hurtz
+
+[plugins/chat](plugins/chat) is a chatbot: a radio operator who never came down
+from the tower, and has opinions. `HURTZ why is nobody writing to me?`
+
+```toml
+[plugins.hurtz]
+run = "/usr/local/lib/meshbbs/chat"
+also = ["hertz"]
+help = "Write anything after it. An AI on the internet answers"
+seconds = 25
+messages = 1
+per_person = 6
+per_board = 30
+```
+
+Hurtz is only his name until you change it. Write `[plugins.igor]` instead and
+restart the board: he answers to `IGOR`, and introduces himself that way.
+
+An answer is always one radio message, sent only to the person who asked. The
+text of the question goes to meshbbs.org, where an AI model at Cloudflare answers
+it. The name of the person doesn't, and meshbbs.org keeps no questions or
+answers. All boards share a daily amount, and when it's used up, he sleeps
+until midnight UTC.
 
 Plugins may be under any license. To share one, open a pull request.
 
