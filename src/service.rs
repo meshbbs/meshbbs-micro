@@ -31,13 +31,14 @@ fn spawn(name: &str, f: impl FnOnce() + Send + 'static) {
 }
 
 /// With sudo, new files would belong to root, and the board couldn't write them
-/// any more. So this goes on as whoever its folder belongs to.
-pub fn become_owner(cfg: &Config) -> Res<()> {
+/// any more. So this goes on as whoever its folder belongs to. `first`: it may
+/// make the folder itself.
+pub fn become_owner(cfg: &Config, first: bool) -> Res<()> {
     let dir = &cfg.bbs.data_dir;
     let root = unsafe { libc::geteuid() } == 0;
     let (uid, gid) = match fs::metadata(dir) {
         Ok(m) => (m.uid(), m.gid()),
-        Err(_) if root => return Err("the board has never run here. Start it first: sudo systemctl enable --now minibbs".into()),
+        Err(_) if root && !first => return Err("the board has never run here. Start it first: sudo systemctl enable --now minibbs".into()),
         Err(_) => return Ok(()),
     };
     if !root {

@@ -70,6 +70,15 @@ sudo minibbs room add Boats
 sudo minibbs backup
 sudo minibbs mesh
 
+say "Started by hand, with sudo"
+sudo systemctl stop minibbs
+sudo minibbs run & sleep 3
+sudo minibbs status
+sudo pkill -x minibbs
+wait $! || true
+sudo systemctl start minibbs
+sleep 2
+
 say "Every file is the board's, and the board still likes them"
 strangers=$(sudo find /var/lib/meshbbs ! -user meshbbs)
 test -z "$strangers" || { echo "$strangers"; exit 1; }

@@ -66,8 +66,8 @@ fn start() -> Res<()> {
         return Ok(());
     }
     let cfg = load(path)?;
-    if !matches!(words[..], ["run" | "check"]) {
-        service::become_owner(&cfg)?;
+    if !matches!(words[..], ["check"]) {
+        service::become_owner(&cfg, matches!(words[..], ["run"]))?;
     }
     match words[..] {
         ["run"] => service::run(cfg),
@@ -237,7 +237,7 @@ fn mesh(cfg: &Config, words: &[&str]) -> Res<()> {
     if !Path::new(&path).exists() {
         return Err("no network statistics yet".into());
     }
-    let s = MeshStore::open(&path)?;
+    let s = MeshStore::read(&path)?;
     let (format, rest): (Vec<&str>, Vec<&str>) = words.iter().partition(|w| ["json", "csv"].contains(w));
     let hours = Query::parse(&rest.join(" ")).ok_or("use 1h, 24h or 7d")?.hours;
     let now = service::unix_now();

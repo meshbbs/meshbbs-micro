@@ -274,8 +274,10 @@ impl Config {
             }
         }
         let url = &self.map.url;
-        if !(url.starts_with("https://") || url.starts_with("http://127.0.0.1:")) || url.contains(char::is_whitespace) {
-            return bad("map.url must start with https://");
+        let host = url.strip_prefix("https://").map(|u| u.split(['/', ':', '?', '#']).next().unwrap_or_default());
+        let named = host.is_some_and(|h| h.contains('.') && !h.starts_with('.') && h.chars().all(|c| c.is_alphanumeric() || ".-".contains(c)));
+        if !(named || url.starts_with("http://127.0.0.1:")) || url.contains(char::is_whitespace) {
+            return bad("map.url must look like https://example.org/api/report");
         }
         if m.max_mb == 0 || (self.backup.every_hours > 0 && self.backup.keep == 0) {
             return bad("mesh.max_mb and backup.keep must be at least 1");
@@ -329,7 +331,7 @@ mod tests {
             assert!(Config::parse(bad).is_err(), "{bad}");
         }
         Config::parse("[map]\nurl = 'https://example.org/report'").unwrap();
-        for bad in ["[map]\nurl = ''", "[map]\nurl = 'http://example.org'", "[map]\nurl = 'https://a b'", "[bbs]\nnmae = 'x'", "[tx]\ndm_bytes = 500", "[bbs]\nlanguage = 'de'"] {
+        for bad in ["[map]\nurl = ''", "[map]\nurl = 'https://'", "[map]\nurl = 'https:///api'", "[map]\nurl = 'https://localhost'", "[map]\nurl = 'https://a@b.org'", "[map]\nurl = 'http://example.org'", "[map]\nurl = 'https://a b'", "[bbs]\nnmae = 'x'", "[tx]\ndm_bytes = 500", "[bbs]\nlanguage = 'de'"] {
             assert!(Config::parse(bad).is_err(), "{bad}");
         }
     }

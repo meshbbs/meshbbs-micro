@@ -3,7 +3,7 @@
 
 use super::collect::Path;
 use crate::store::{migrate, tune, Result};
-use rusqlite::{params, Connection, OptionalExtension};
+use rusqlite::{params, Connection, OpenFlags, OptionalExtension};
 
 pub struct MeshStore {
     db: Connection,
@@ -82,6 +82,20 @@ pub struct Coverage {
 impl MeshStore {
     pub fn open(path: &std::path::Path) -> Result<Self> {
         Self::init(Connection::open(path)?)
+    }
+
+    /// Only to look at it, so that this works while the board collects: it keeps
+    /// a transaction open for up to half a minute, and nobody else can write then.
+    pub fn read(path: &std::path::Path) -> Result<Self> {
+        if path.exists() {
+            let db = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+            db.execute_batch("PRAGMA cache_size=-512; PRAGMA busy_timeout=3000;")?;
+            let version: i64 = db.query_row("PRAGMA user_version", [], |r| r.get(0))?;
+            if version == SCHEMA.len() as i64 {
+                return Ok(MeshStore { db, open: false });
+            }
+        }
+        Self::open(path)
     }
 
     pub fn open_memory() -> Result<Self> {

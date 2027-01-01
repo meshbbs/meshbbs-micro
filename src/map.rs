@@ -22,6 +22,8 @@ type Res<T> = Result<T, Box<dyn std::error::Error>>;
 
 /// Name and area, one line each. Empty while the board isn't on the map.
 const ENTRY: &str = "map";
+/// The entry that the website has. Empty until something has arrived there.
+const SENT: &str = "map_sent";
 /// The website it joined, whatever the settings say later.
 const URL: &str = "map_url";
 /// Also there while the website still has something to delete.
@@ -41,8 +43,12 @@ struct Entry {
     area: String,
 }
 
+fn text(bbs: &Store, key: &str) -> Res<String> {
+    Ok(bbs.meta(key)?.unwrap_or_default())
+}
+
 fn entry(bbs: &Store) -> Res<Option<Entry>> {
-    let text = bbs.meta(ENTRY)?.unwrap_or_default();
+    let text = text(bbs, ENTRY)?;
     Ok(text.split_once('\n').map(|(name, area)| Entry { name: name.into(), area: area.into() }))
 }
 
@@ -50,9 +56,12 @@ fn id(bbs: &Store) -> Res<Option<String>> {
     Ok(bbs.meta(ID)?.filter(|i| !i.is_empty()))
 }
 
-/// Whether the website has something from this board.
-fn arrived(bbs: &Store) -> Res<bool> {
-    Ok(bbs.meta(DONE)?.is_some_and(|h| !h.is_empty()))
+/// Next time it is a new board.
+fn forget(bbs: &Store) -> Res<()> {
+    for key in [ENTRY, SENT, URL, ID, DONE] {
+        bbs.set_meta(key, "")?;
+    }
+    Ok(())
 }
 
 fn url(cfg: &Config, bbs: &Store) -> Res<String> {
@@ -121,14 +130,12 @@ fn send_all(cfg: &Config, bbs: &Store) -> Res<String> {
             let done = bbs.meta(DONE)?.and_then(|h| h.parse().ok()).unwrap_or(0);
             send(&url, &report(cfg, &known(bbs)?, &e, done + 1, this)?)?;
             bbs.set_meta(DONE, &(this - 1).to_string())?;
+            bbs.set_meta(SENT, &format!("{}\n{}", e.name, e.area))?;
             Ok(format!("on the public map as {}", e.name))
         }
         None if id(bbs)?.is_some() => {
             send(&url, &format!("{}\ndelete\n.\n", head(&known(bbs)?)))?;
-            // Next time it is a new board
-            for key in [ID, DONE, URL] {
-                bbs.set_meta(key, "")?;
-            }
+            forget(bbs)?;
             Ok("deleted from the public map".into())
         }
         _ => Ok(String::new()),
@@ -151,14 +158,18 @@ pub fn join(cfg: &Config, name: &str, area: &str) -> Res<String> {
     let _turn = alone(cfg)?;
     let bbs = Store::open(&cfg.db_path())?;
     if entry(&bbs)?.is_none() {
-        // What it promised when it left comes first
-        send_all(cfg, &bbs).map_err(|e| format!("what the map had before has to be deleted first, and the website can't be reached now: {e}"))?;
+        // What it promised when it left comes first, unless that website is gone
+        // and the settings have another one
+        if let (Err(e), true) = (send_all(cfg, &bbs), url(cfg, &bbs)? == cfg.map.url) {
+            return Err(format!("what the map had before has to be deleted first, and the website can't be reached now: {e}").into());
+        }
+        forget(&bbs)?;
         bbs.set_meta(URL, &cfg.map.url)?;
     } else if url(cfg, &bbs)? != cfg.map.url {
         return Err(format!("it's on the map at {}. Leave that first: sudo minibbs map off", page(&url(cfg, &bbs)?)).into());
     }
     bbs.set_meta(ENTRY, &format!("{name}\n{area}"))?;
-    let there = arrived(&bbs)?;
+    let there = !text(&bbs, SENT)?.is_empty();
     Ok(match send_all(cfg, &bbs) {
         Ok(_) if there => format!("On the map it's called {name}, {area} now: {}", page(&cfg.map.url)),
         Ok(_) => format!("{name} joins the map. It shows up after about three hours: {}", page(&cfg.map.url)),
@@ -177,6 +188,12 @@ pub fn leave(cfg: &Config) -> Res<String> {
     bbs.set_meta(ENTRY, "")?;
     Ok(match send_all(cfg, &bbs) {
         Ok(_) => "Off the map. Everything from this board is deleted there.".into(),
+        // An answer can get lost. But a single report shows nowhere, and the
+        // website forgets it
+        Err(_) if text(&bbs, SENT)?.is_empty() => {
+            forget(&bbs)?;
+            "Off the map. Nothing had arrived there yet.".into()
+        }
         Err(e) => format!("Nothing is sent any more, but what the map has couldn't be deleted yet: {e}.\nThe board tries again every hour."),
     })
 }
@@ -194,14 +211,16 @@ pub fn status(cfg: &Config) -> Res<String> {
     let page = page(&url(cfg, &bbs)?);
     let state = if !cfg.mesh.enabled {
         "sends nothing to the map, because the board doesn't count what its radio hears: enabled = false under [mesh] in the settings"
-    } else if arrived(&bbs)? {
+    } else if text(&bbs, SENT)? == text(&bbs, ENTRY)? {
         "is on the map"
-    } else {
+    } else if text(&bbs, SENT)?.is_empty() {
         "joins the map when the website can be reached. The board tries every hour"
+    } else {
+        "is the new name on the map when the website can be reached. The board tries every hour"
     };
     let hour = unix_now() / 3600;
     // People show this to others, so the secret stays out of it
-    let report = report(cfg, "(only this board and the website know it)", &e, hour - 1, hour)?;
+    let report = report(cfg, "(only this board and the website know it)", &e, hour - 1, hour).unwrap_or_else(|e| format!("It can't be read now: {e}"));
     Ok(format!(
         "{}, {} {state}: {page}\nTo leave it and delete everything there: sudo minibbs map off\n\nThis is what it sends about the last hour:\n\n{}",
         e.name, e.area, report.trim_end()
@@ -210,7 +229,7 @@ pub fn status(cfg: &Config) -> Res<String> {
 
 /// Exactly what is sent about the hours from `from` until `to`.
 fn report(cfg: &Config, id: &str, entry: &Entry, from: i64, to: i64) -> Res<String> {
-    let mesh = MeshStore::open(&cfg.mesh_db_path())?;
+    let mesh = MeshStore::read(&cfg.mesh_db_path())?;
     let nodes = mesh.nodes()?;
     let mut hours = String::new();
     let mut named = BTreeSet::new();
@@ -427,6 +446,7 @@ mod tests {
         // Another name is the same board
         moved(&cfg);
         assert!(join(&cfg, "Mill Hill 2", "Kraków").unwrap().starts_with("On the map it's called Mill Hill 2, Kraków now"));
+        assert!(status(&cfg).unwrap().starts_with("Mill Hill 2, Kraków is on the map"));
         assert!(heard.join().unwrap().contains(&format!("id {id}\nname Mill Hill 2\narea Kraków\n")));
 
         let (url, heard) = site(OK);
@@ -467,9 +487,13 @@ mod tests {
         assert!(status(&quiet).unwrap().starts_with("Mill Hill, Kraków sends nothing"));
         assert_eq!(every_hour(&quiet).unwrap(), "");
 
-        // Leaving counts at once. Only the deleting has to wait
+        // A new name that the website doesn't know yet
         cfg.map.url = NOWHERE.into();
         moved(&cfg);
+        assert!(join(&cfg, "Hill", "Kraków").unwrap().contains("tries again every hour"));
+        assert!(status(&cfg).unwrap().starts_with("Hill, Kraków is the new name on the map when"));
+
+        // Leaving counts at once. Only the deleting has to wait
         assert!(leave(&cfg).unwrap().starts_with("Nothing is sent any more"));
         assert!(status(&cfg).unwrap().starts_with("Off the map."));
         assert!(every_hour(&cfg).is_err());
@@ -485,6 +509,46 @@ mod tests {
         assert!(sent.ends_with(&format!("id {id}\ndelete\n.\n")) && !sent.contains("name"), "{sent}");
         assert_eq!(every_hour(&cfg).unwrap(), "");
         assert!(status(&cfg).unwrap().starts_with("Not on the map."));
+        std::fs::remove_dir_all(&cfg.bbs.data_dir).unwrap();
+    }
+
+    #[test]
+    fn a_website_that_never_answers_keeps_nobody() {
+        let mut cfg = board("gone");
+        // Nothing has arrived, so there is nothing to delete either
+        join(&cfg, "Hill", "Town").unwrap();
+        let first = secret(&cfg);
+        assert_eq!(leave(&cfg).unwrap(), "Off the map. Nothing had arrived there yet.");
+        assert_eq!(secret(&cfg), None);
+        // One that had something and is gone now
+        let (url, heard) = site(OK);
+        cfg.map.url = url;
+        join(&cfg, "Hill", "Town").unwrap();
+        heard.join().unwrap();
+        assert_ne!(secret(&cfg), first);
+        leave(&cfg).unwrap();
+        assert!(join(&cfg, "Hill", "Town").is_err());
+        let (url, heard) = site(OK);
+        cfg.map.url = url;
+        assert!(join(&cfg, "Hill", "Town").unwrap().starts_with("Hill joins the map."));
+        heard.join().unwrap();
+        std::fs::remove_dir_all(&cfg.bbs.data_dir).unwrap();
+    }
+
+    #[test]
+    fn it_can_be_read_while_the_board_collects() {
+        let cfg = board("busy");
+        join(&cfg, "Hill", "Town").unwrap();
+        let mut m = MeshStore::open(&cfg.mesh_db_path()).unwrap();
+        m.heard(&[9; 32], 2, "Kopiec", NOW).unwrap();
+        m.commit().unwrap();
+        // Not committed, so the database is locked for everybody who wants to write
+        m.heard(&[8; 32], 2, "Wieża", NOW).unwrap();
+        let start = std::time::Instant::now();
+        let said = status(&cfg).unwrap();
+        assert!(said.contains("\nname Hill\n") && said.contains("\nhour "), "{said}");
+        assert!(start.elapsed() < Duration::from_secs(1));
+        assert_eq!(MeshStore::read(&cfg.mesh_db_path()).unwrap().nodes().unwrap().len(), 1);
         std::fs::remove_dir_all(&cfg.bbs.data_dir).unwrap();
     }
 
