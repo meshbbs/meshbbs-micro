@@ -21,7 +21,7 @@ favourite in its contacts. That makes you sysop.
 
 Get `minibbs-armv6` (any Pi) or `minibbs-arm64` (if `uname -m` says aarch64),
 and `minibbs.service`, from the
-[latest release](https://github.com/meshbbs/meshbbs-micro/releases/latest).
+[latest release](https://github.com/meshbbs/meshbbs-mini/releases/latest).
 
 ```sh
 sudo useradd --system --groups dialout meshbbs
