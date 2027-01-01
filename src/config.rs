@@ -15,7 +15,7 @@ pub struct Config {
     pub tx: Tx,
     pub mesh: Mesh,
     pub backup: Backup,
-    pub publish: Publish,
+    pub map: Map,
     pub plugins: BTreeMap<String, Plugin>,
 }
 
@@ -126,20 +126,16 @@ impl Plugin {
     }
 }
 
-/// What the radio hears of the mesh, for the public map. Off while empty.
+/// The public map. Joining it is a command, `minibbs map`, and not a setting.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(default, deny_unknown_fields)]
-pub struct Publish {
-    /// Public name of this board.
-    pub name: String,
-    /// Town or region. Boards with the same one are shown together.
-    pub area: String,
+pub struct Map {
     pub url: String,
 }
 
-impl Default for Publish {
+impl Default for Map {
     fn default() -> Self {
-        Publish { name: String::new(), area: String::new(), url: "https://meshbbs.org/api/report".into() }
+        Map { url: "https://meshbbs.org/api/report".into() }
     }
 }
 
@@ -277,23 +273,9 @@ impl Config {
                 return Err(format!("plugins.{name}: messages, per_person and per_board must be at least 1"));
             }
         }
-        let p = &self.publish;
-        if !p.name.is_empty() || !p.area.is_empty() {
-            let fine = |s: &str, most| {
-                (2..=most).contains(&s.chars().count())
-                    && s.trim() == s
-                    && s.chars().all(|c| c.is_alphanumeric() || " .,'-_".contains(c))
-            };
-            if !fine(&p.name, 24) || !fine(&p.area, 40) {
-                return bad("publish.name (2 to 24) and publish.area (2 to 40) need plain letters or digits");
-            }
-            let safe = p.url.starts_with("https://") || p.url.starts_with("http://127.0.0.1:");
-            if !safe || p.url.contains(char::is_whitespace) {
-                return bad("publish.url must start with https://");
-            }
-            if !m.enabled {
-                return bad("publish needs mesh.enabled = true");
-            }
+        let url = &self.map.url;
+        if !(url.starts_with("https://") || url.starts_with("http://127.0.0.1:")) || url.contains(char::is_whitespace) {
+            return bad("map.url must start with https://");
         }
         if m.max_mb == 0 || (self.backup.every_hours > 0 && self.backup.keep == 0) {
             return bad("mesh.max_mb and backup.keep must be at least 1");
@@ -346,20 +328,8 @@ mod tests {
         ] {
             assert!(Config::parse(bad).is_err(), "{bad}");
         }
-        let publish = |name: &str, area: &str, url: &str| {
-            Config::parse(&format!("[publish]\nname = \"{name}\"\narea = \"{area}\"\nurl = \"{url}\""))
-        };
-        let site = "https://example.org/publish";
-        publish("Mill Hill 2", "Kraków, Poland", site).unwrap();
-        publish("", "", "").unwrap();
-        Config::parse("[publish]\nname = 'Hill'\narea = 'Town'").unwrap();
-        for (n, a, u) in [
-            ("Hill", "", site), ("", "Town", site), ("Hill", "Town", ""), ("<b>x", "Town", site), ("Hill", "a\\nb", site),
-            (" Hill", "Town", site), ("Hill", "Town", "http://example.org"), ("Hill", "Town", "https://a b"),
-        ] {
-            assert!(publish(n, a, u).is_err(), "{n} {a} {u}");
-        }
-        for bad in ["[bbs]\nnmae = 'x'", "[tx]\ndm_bytes = 500", "[bbs]\nlanguage = 'de'"] {
+        Config::parse("[map]\nurl = 'https://example.org/report'").unwrap();
+        for bad in ["[map]\nurl = ''", "[map]\nurl = 'http://example.org'", "[map]\nurl = 'https://a b'", "[bbs]\nnmae = 'x'", "[tx]\ndm_bytes = 500", "[bbs]\nlanguage = 'de'"] {
             assert!(Config::parse(bad).is_err(), "{bad}");
         }
     }

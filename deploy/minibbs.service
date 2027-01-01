@@ -9,7 +9,7 @@ StartLimitBurst=10
 [Service]
 User=meshbbs
 SupplementaryGroups=dialout
-ExecStart=/usr/local/bin/microbbs run
+ExecStart=/usr/local/bin/minibbs run
 Restart=always
 RestartSec=5
 StateDirectory=meshbbs

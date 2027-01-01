@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The licenses of everything inside the microbbs program."""
+"""The licenses of everything inside the minibbs program."""
 import json
 import pathlib
 import subprocess
@@ -10,7 +10,7 @@ tree = subprocess.run(
 ).stdout
 used = {tuple(line.split()[:2]) for line in tree.splitlines() if line}
 meta = json.loads(subprocess.run(["cargo", "metadata", "--locked", "--format-version", "1"], check=True, capture_output=True, text=True).stdout)
-print("MicroBBS is free software under the AGPL 3.0: https://github.com/meshbbs/meshbbs-micro")
+print("MiniBBS is free software under the AGPL 3.0: https://github.com/meshbbs/meshbbs-micro")
 print("The program also contains the software below, and SQLite, which is in the public domain.")
 for p in sorted(meta["packages"], key=lambda p: p["name"]):
     if p["source"] is None or (p["name"], "v" + p["version"]) not in used:

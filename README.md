@@ -1,4 +1,4 @@
-# MicroBBS
+# MiniBBS
 
 A bulletin board for [MeshCore](https://meshcore.io) radios that a Raspberry Pi
 hardly notices: rooms, private mail, search and network statistics in 3 MB of
@@ -10,32 +10,33 @@ real radio yet, only with a simulated one on an emulated Pi Zero.
 It is quiet: it transmits only to answer someone, or when the sysop sends
 `.AD`.
 
-It has sisters: [NanoBBS](https://github.com/meshbbs/meshbbs-nano) runs inside
-the radio itself, and [MiniBBS](https://github.com/meshbbs/meshbbs-mini), for
-faster computers, is planned.
+It has sisters inside the radios themselves: MicroBBS in a repeater and NanoBBS
+in a handheld. Both are in
+[meshbbs-firmware](https://github.com/meshbbs/meshbbs-firmware).
 
 ## Set up on a Raspberry Pi
 
 Prepare the radio as the website describes, and mark your own phone as a
 favourite in its contacts. That makes you sysop.
 
-Get `microbbs` and `microbbs.service` from the
+Get `minibbs-armv6` (any Pi) or `minibbs-arm64` (if `uname -m` says aarch64),
+and `minibbs.service`, from the
 [latest release](https://github.com/meshbbs/meshbbs-micro/releases/latest).
 
 ```sh
 sudo useradd --system --groups dialout meshbbs
-sudo install -m 755 microbbs-armv6 /usr/local/bin/microbbs
-sudo cp microbbs.service /etc/systemd/system/
-sudo systemctl enable --now microbbs
+sudo install -m 755 minibbs-armv6 /usr/local/bin/minibbs
+sudo cp minibbs.service /etc/systemd/system/
+sudo systemctl enable --now minibbs
 ```
 
 Settings are optional: see [config.example.toml](config.example.toml). They go
 in `/etc/meshbbs/config.toml`.
 
-Run admin commands as the `meshbbs` user, so files keep the right owner:
+Everything else is one command:
 
 ```sh
-sudo -u meshbbs microbbs help
+sudo minibbs help
 ```
 
 ## Radio over Bluetooth
@@ -75,7 +76,7 @@ a second device.
 
 ## Commands of your own
 
-MicroBBS can answer with any small program, in any language. This one answers
+MiniBBS can answer with any small program, in any language. This one answers
 `HELLO`:
 
 ```sh
@@ -155,28 +156,33 @@ They show what this one radio hears, not the whole network. The radio can't
 report packets longer than 173 bytes, so those are missing. Short repeater IDs
 can be shared; a name is shown only when exactly one repeater matches.
 
-## Publishing statistics
+## The public map
 
-Off by default. To put your board on [the public map](https://meshbbs.org/map),
-add this to `/etc/meshbbs/config.toml` with your own names, and restart it:
+To put your board on [the public map](https://meshbbs.org/map), with a name for
+it and its town:
 
-```toml
-[publish]
-name = "Mill Hill"
-area = "Kraków, Poland"
+```sh
+sudo minibbs map "Mill Hill" "Kraków"
 ```
 
 Every hour the board then sends what its radio heard: how many packets, which
 repeaters and links they used, and the repeaters' names and places from their
 own announcements. Never messages, people or their positions. It shows up after
-its third report.
+its third report. The same command with other names changes them.
 
 ```sh
-sudo -u meshbbs microbbs publish show     # exactly what is sent
-sudo -u meshbbs microbbs publish delete   # remove this board from the map
+sudo minibbs map         # is it there, and exactly what it sends
+sudo minibbs map off     # leave, and delete everything there
 ```
 
-It needs `curl`, which Raspberry Pi OS has.
+It needs `curl`, which Raspberry Pi OS has. To send it to
+[a website of your own](https://github.com/meshbbs/meshbbs-platform), put its
+address into the settings:
+
+```toml
+[map]
+url = "https://example.org/api/report"
+```
 
 ## Development
 

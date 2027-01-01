@@ -1,6 +1,6 @@
 [package]
 name = "meshbbs"
-version = "0.3.0"
+version = "0.4.0"
 edition = "2021"
 rust-version = "1.80"
 license = "AGPL-3.0-or-later"
@@ -12,7 +12,7 @@ name = "meshbbs"
 path = "src/lib.rs"
 
 [[bin]]
-name = "microbbs"
+name = "minibbs"
 path = "src/main.rs"
 
 [dependencies]

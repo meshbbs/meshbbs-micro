@@ -1,8 +1,8 @@
 use meshbbs::config::Config;
+use meshbbs::map;
 use meshbbs::mesh::report::{self, Query, Totals};
 use meshbbs::mesh::store::MeshStore;
 use meshbbs::proto::companion::hex;
-use meshbbs::publish;
 use meshbbs::service;
 use meshbbs::store::{Level, Status, Store, User, UserFilter};
 use meshbbs::text::ago;
@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 type Res<T> = Result<T, Box<dyn std::error::Error>>;
 
 const USAGE: &str = "\
-microbbs [-c config.toml] <command>
+sudo minibbs [-c config.toml] <command>
 
   run                              start the BBS
   check                            check the config file
@@ -29,11 +29,13 @@ microbbs [-c config.toml] <command>
   backup                           write a backup now
 
   mesh [1h|24h|7d] [json|csv]      full network statistics
-  publish show | now | delete      what goes to the public map";
+  map                              is it on the public map, and what does it send
+  map <name> <town>                put it there, for example map \"Mill Hill\" \"Kraków\"
+  map off                          leave, and delete everything there";
 
 fn main() {
     if let Err(e) = start() {
-        eprintln!("microbbs: {e}");
+        eprintln!("minibbs: {e}");
         std::process::exit(1);
     }
 }
@@ -60,10 +62,13 @@ fn start() -> Res<()> {
         return Ok(());
     }
     if matches!(words[..], ["version" | "--version"]) {
-        println!("microbbs {}", env!("CARGO_PKG_VERSION"));
+        println!("minibbs {}", env!("CARGO_PKG_VERSION"));
         return Ok(());
     }
     let cfg = load(path)?;
+    if !matches!(words[..], ["run" | "check"]) {
+        service::become_owner(&cfg)?;
+    }
     match words[..] {
         ["run"] => service::run(cfg),
         ["check"] => {
@@ -76,9 +81,16 @@ fn start() -> Res<()> {
         ["shell", user] => shell(&cfg, user),
         ["shell", user, ..] => ask(&cfg, &format!("as {user} {}", words[2..].join(" "))),
         ["mesh", ..] => mesh(&cfg, &words[1..]),
-        ["publish", what @ ("show" | "now" | "delete")] => {
+        ["map", ..] => {
             service::prepare(&cfg)?;
-            website(&cfg, what)
+            let said = match words[1..] {
+                [] => map::status(&cfg)?,
+                ["off"] => map::leave(&cfg)?,
+                [name, town] if name != "off" => map::join(&cfg, name, town)?,
+                _ => return Err(format!("it needs a name and a town, each in quotes:\n  {}", map::HOW).into()),
+            };
+            println!("{said}");
+            Ok(())
         }
         ["user", ..] | ["room", ..] | ["audit"] | ["backup"] => {
             service::prepare(&cfg)?;
@@ -86,27 +98,6 @@ fn start() -> Res<()> {
         }
         _ => Err(format!("unknown command\n\n{USAGE}").into()),
     }
-}
-
-fn website(cfg: &Config, what: &str) -> Res<()> {
-    if !publish::is_on(cfg) {
-        return Err("publishing is off: nothing is sent. See [publish] in the config file".into());
-    }
-    match what {
-        "show" => {
-            let hour = service::unix_now() / 3600;
-            print!("{}", publish::report(cfg, hour - 1, hour)?);
-        }
-        "now" => {
-            publish::now(cfg)?;
-            println!("On the map as {}.", cfg.publish.name);
-        }
-        _ => {
-            publish::delete(cfg)?;
-            println!("Deleted from the map. To stay off it, empty [publish] in the config and restart the BBS.");
-        }
-    }
-    Ok(())
 }
 
 fn ask(cfg: &Config, request: &str) -> Res<()> {

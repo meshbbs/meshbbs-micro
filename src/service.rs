@@ -8,7 +8,7 @@ use crate::proto::{companion::PUSH_RX_LOG, frame};
 use crate::store::Store;
 use std::fs;
 use std::io::{self, BufRead, BufReader, Read, Write};
-use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
+use std::os::unix::fs::{DirBuilderExt, MetadataExt, PermissionsExt};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -28,6 +28,37 @@ fn spawn(name: &str, f: impl FnOnce() + Send + 'static) {
         .stack_size(128 * 1024)
         .spawn(f)
         .expect("the system can start a thread");
+}
+
+/// With sudo, new files would belong to root, and the board couldn't write them
+/// any more. So this goes on as whoever its folder belongs to.
+pub fn become_owner(cfg: &Config) -> Res<()> {
+    let dir = &cfg.bbs.data_dir;
+    let root = unsafe { libc::geteuid() } == 0;
+    let (uid, gid) = match fs::metadata(dir) {
+        Ok(m) => (m.uid(), m.gid()),
+        Err(_) if root => return Err("the board has never run here. Start it first: sudo systemctl enable --now minibbs".into()),
+        Err(_) => return Ok(()),
+    };
+    if !root {
+        return match fs::read_dir(dir) {
+            Err(e) if e.kind() == io::ErrorKind::PermissionDenied => Err("that needs sudo in front".into()),
+            _ => Ok(()),
+        };
+    }
+    if uid == 0 {
+        return Ok(());
+    }
+    // The groups first, because afterwards it may not any more
+    let gone = unsafe {
+        let user = libc::getpwuid(uid);
+        let groups = if user.is_null() { libc::setgroups(0, std::ptr::null()) } else { libc::initgroups((*user).pw_name, gid as _) };
+        groups == 0 && libc::setgid(gid) == 0 && libc::setuid(uid) == 0
+    };
+    if !gone {
+        return Err(format!("can't become the board's user: {}", io::Error::last_os_error()).into());
+    }
+    Ok(())
 }
 
 /// Creates the data directory readable only by its owner.
@@ -66,14 +97,14 @@ pub fn run(cfg: Config) -> Res<()> {
         }
     });
 
-    crate::publish::start(&cfg);
+    crate::map::start(&cfg);
 
     let clock = Instant::now();
     let now = || Now { ms: clock.elapsed().as_millis() as u64, unix: unix_now() };
     let mut link: Option<Link> = None;
     let (mut number, mut retry_at, mut wait_secs) = (0u64, 0u64, 1u64);
     let mut backup_at = 0;
-    crate::log!("microbbs {} started", env!("CARGO_PKG_VERSION"));
+    crate::log!("minibbs {} started", env!("CARGO_PKG_VERSION"));
 
     loop {
         if !engine.is_connected() {

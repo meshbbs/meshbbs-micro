@@ -41,12 +41,6 @@ sample_secs = 60
 every_hours = 24                # 0 = off
 keep = 7
 
-[publish]                       # join the public map: links and repeaters, never messages
-                                # or people. `microbbs publish show` prints what is sent
-name = ""                       # public name of this board, for example "Mill Hill"
-area = ""                       # town or region, for example "Kraków, Poland"
-url = "https://meshbbs.org/api/report"
-
 # Commands of your own: README.md explains. For example, for WEATHER <town>:
 #
 # [plugins.weather]

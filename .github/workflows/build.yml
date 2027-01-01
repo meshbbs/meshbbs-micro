@@ -52,18 +52,21 @@ jobs:
       - name: Does it start on its own kind of processor?
         run: |
           mkdir out
-          cp target/${{ matrix.target }}/release/microbbs out/microbbs-${{ matrix.name }}
+          cp target/${{ matrix.target }}/release/minibbs out/minibbs-${{ matrix.name }}
           ls -l out
           run=
           if [ ${{ matrix.name }} = armv6 ]; then
             sudo apt-get update -q && sudo apt-get install -qy qemu-user
             run="qemu-arm -cpu arm1176"   # the first Pi Zero
           fi
-          $run out/microbbs-${{ matrix.name }} version
-          $run out/microbbs-${{ matrix.name }} -c config.example.toml check
+          $run out/minibbs-${{ matrix.name }} version
+          $run out/minibbs-${{ matrix.name }} -c config.example.toml check
+      - name: Do the website's instructions work?
+        if: matrix.name == 'arm64'
+        run: bash tools/try-install.sh out/minibbs-arm64
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: microbbs-${{ matrix.name }}
+          name: minibbs-${{ matrix.name }}
           path: out/
 
   release:
@@ -82,11 +85,11 @@ jobs:
       - run: |
           test "v$(cargo metadata --no-deps --format-version 1 | jq -r .packages[0].version)" = "$GITHUB_REF_NAME"
           python3 tools/licenses.py > out/THIRD-PARTY.txt
-          cp deploy/microbbs.service config.example.toml plugins/weather plugins/chat out/
+          cp deploy/minibbs.service config.example.toml plugins/weather plugins/chat out/
           cd out
           sha256sum * > SHA256SUMS
           gh release create "$GITHUB_REF_NAME" * --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes \
-            --notes "Not tried with a real radio yet. microbbs-armv6 runs on every Pi, microbbs-arm64 on those where uname -m says aarch64."
+            --notes "Not tried with a real radio yet. minibbs-armv6 runs on every Pi, minibbs-arm64 on those where uname -m says aarch64."
         env:
           GH_TOKEN: ${{ github.token }}
 
