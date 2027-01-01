@@ -40,6 +40,7 @@ url = "http://127.0.0.1:8123/api/report"' | sudo tee /etc/meshbbs/config.toml >/
 say "Too early"
 sudo install -m 755 "$program" /usr/local/bin/minibbs
 refuses "sudo systemctl enable --now minibbs" sudo minibbs map
+refuses "sudo systemctl enable --now minibbs" sudo minibbs run
 test ! -e /var/lib/meshbbs
 
 say "Install"
@@ -61,6 +62,7 @@ has "Not on the map" "$(sudo minibbs map)"
 refuses "in quotes" sudo minibbs map Mill Hill Kraków
 has "Mill Hill joins the map." "$(sudo minibbs map "Mill Hill" "Kraków")"
 has "Mill Hill, Kraków is on the map" "$(sudo minibbs map)"
+has "sudo minibbs -c /etc/meshbbs/config.toml map off" "$(sudo minibbs -c /etc/meshbbs/config.toml map)"
 has "Off the map." "$(sudo minibbs map off)"
 has "name Mill Hill" "$(cat /tmp/heard)"
 has "delete" "$(tail -n 2 /tmp/heard)"

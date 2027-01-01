@@ -274,13 +274,15 @@ impl Config {
             }
         }
         let url = &self.map.url;
-        let named = url.strip_prefix("https://").is_some_and(|u| {
-            let place = u.split(['/', '?', '#']).next().unwrap_or_default();
-            let (host, port) = place.split_once(':').unwrap_or((place, "443"));
-            let fine = host.chars().all(|c| c.is_alphanumeric() || ".-".contains(c));
-            fine && host.contains('.') && !host.starts_with('.') && port.parse::<u16>().is_ok_and(|p| p > 0)
-        });
-        if !(named || url.starts_with("http://127.0.0.1:")) || url.contains(char::is_whitespace) {
+        let (safe, rest) = match (url.strip_prefix("https://"), url.strip_prefix("http://")) {
+            (Some(u), _) => (true, u),
+            (_, u) => (false, u.unwrap_or_default()),
+        };
+        let place = rest.split(['/', '?', '#']).next().unwrap_or_default();
+        let (host, port) = place.split_once(':').unwrap_or((place, "443"));
+        let named = host.contains('.') && !host.starts_with('.') && host.chars().all(|c| c.is_alphanumeric() || ".-".contains(c));
+        // Without encryption only on this computer, for tests
+        if !(named && (safe || host == "127.0.0.1") && port.parse::<u16>().is_ok_and(|p| p > 0)) || url.contains(char::is_whitespace) {
             return bad("map.url must look like https://example.org/api/report");
         }
         if m.max_mb == 0 || (self.backup.every_hours > 0 && self.backup.keep == 0) {
@@ -336,7 +338,8 @@ mod tests {
         }
         Config::parse("[map]\nurl = 'https://example.org/report'").unwrap();
         Config::parse("[map]\nurl = 'https://example.org:8443/report'").unwrap();
-        for bad in ["[map]\nurl = ''", "[map]\nurl = 'https://'", "[map]\nurl = 'https:///api'", "[map]\nurl = 'https://localhost'", "[map]\nurl = 'https://a@b.org'", "[map]\nurl = 'https://a.org:x/api'", "[map]\nurl = 'https://a.org:/api'", "[map]\nurl = 'http://example.org'", "[map]\nurl = 'https://a b'", "[bbs]\nnmae = 'x'", "[tx]\ndm_bytes = 500", "[bbs]\nlanguage = 'de'"] {
+        Config::parse("[map]\nurl = 'http://127.0.0.1:8123/report'").unwrap();
+        for bad in ["[map]\nurl = ''", "[map]\nurl = 'https://'", "[map]\nurl = 'https:///api'", "[map]\nurl = 'https://localhost'", "[map]\nurl = 'https://a@b.org'", "[map]\nurl = 'https://a.org:x/api'", "[map]\nurl = 'https://a.org:/api'", "[map]\nurl = 'http://127.0.0.1:x/api'", "[map]\nurl = 'ftp://127.0.0.1/api'", "[map]\nurl = 'http://example.org'", "[map]\nurl = 'https://a b'", "[bbs]\nnmae = 'x'", "[tx]\ndm_bytes = 500", "[bbs]\nlanguage = 'de'"] {
             assert!(Config::parse(bad).is_err(), "{bad}");
         }
     }

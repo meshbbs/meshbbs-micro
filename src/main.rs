@@ -65,9 +65,11 @@ fn start() -> Res<()> {
         println!("minibbs {}", env!("CARGO_PKG_VERSION"));
         return Ok(());
     }
+    // For those with more than one board: what we tell them to type is about the same one
+    let same = path.as_ref().map_or("sudo minibbs map".into(), |p| format!("sudo minibbs -c {} map", p.display()));
     let cfg = load(path)?;
     if !matches!(words[..], ["check"]) {
-        service::become_owner(&cfg, matches!(words[..], ["run"]))?;
+        service::become_owner(&cfg)?;
     }
     match words[..] {
         ["run"] => service::run(cfg),
@@ -87,9 +89,9 @@ fn start() -> Res<()> {
                 [] => map::status(&cfg)?,
                 ["off"] => map::leave(&cfg)?,
                 [name, town] if name != "off" => map::join(&cfg, name, town)?,
-                _ => return Err(format!("it needs a name and a town, each in quotes:\n  {}", map::HOW).into()),
+                _ => return Err(format!("it needs a name and a town, each in quotes:\n  {}", map::HOW).replace("sudo minibbs map", &same).into()),
             };
-            println!("{said}");
+            println!("{}", said.replace("sudo minibbs map", &same));
             Ok(())
         }
         ["user", ..] | ["room", ..] | ["audit"] | ["backup"] => {

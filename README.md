@@ -177,7 +177,8 @@ sudo minibbs map off     # leave, and delete everything there
 
 It needs `curl`, which Raspberry Pi OS has. To send it to
 [a website of your own](https://github.com/meshbbs/meshbbs-platform), put its
-address into the settings:
+address into the settings, and join again. That also deletes the board from the
+map it was on before:
 
 ```toml
 [map]
