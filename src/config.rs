@@ -274,8 +274,12 @@ impl Config {
             }
         }
         let url = &self.map.url;
-        let host = url.strip_prefix("https://").map(|u| u.split(['/', ':', '?', '#']).next().unwrap_or_default());
-        let named = host.is_some_and(|h| h.contains('.') && !h.starts_with('.') && h.chars().all(|c| c.is_alphanumeric() || ".-".contains(c)));
+        let named = url.strip_prefix("https://").is_some_and(|u| {
+            let place = u.split(['/', '?', '#']).next().unwrap_or_default();
+            let (host, port) = place.split_once(':').unwrap_or((place, "443"));
+            let fine = host.chars().all(|c| c.is_alphanumeric() || ".-".contains(c));
+            fine && host.contains('.') && !host.starts_with('.') && port.parse::<u16>().is_ok_and(|p| p > 0)
+        });
         if !(named || url.starts_with("http://127.0.0.1:")) || url.contains(char::is_whitespace) {
             return bad("map.url must look like https://example.org/api/report");
         }
@@ -331,7 +335,8 @@ mod tests {
             assert!(Config::parse(bad).is_err(), "{bad}");
         }
         Config::parse("[map]\nurl = 'https://example.org/report'").unwrap();
-        for bad in ["[map]\nurl = ''", "[map]\nurl = 'https://'", "[map]\nurl = 'https:///api'", "[map]\nurl = 'https://localhost'", "[map]\nurl = 'https://a@b.org'", "[map]\nurl = 'http://example.org'", "[map]\nurl = 'https://a b'", "[bbs]\nnmae = 'x'", "[tx]\ndm_bytes = 500", "[bbs]\nlanguage = 'de'"] {
+        Config::parse("[map]\nurl = 'https://example.org:8443/report'").unwrap();
+        for bad in ["[map]\nurl = ''", "[map]\nurl = 'https://'", "[map]\nurl = 'https:///api'", "[map]\nurl = 'https://localhost'", "[map]\nurl = 'https://a@b.org'", "[map]\nurl = 'https://a.org:x/api'", "[map]\nurl = 'https://a.org:/api'", "[map]\nurl = 'http://example.org'", "[map]\nurl = 'https://a b'", "[bbs]\nnmae = 'x'", "[tx]\ndm_bytes = 500", "[bbs]\nlanguage = 'de'"] {
             assert!(Config::parse(bad).is_err(), "{bad}");
         }
     }

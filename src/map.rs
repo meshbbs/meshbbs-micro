@@ -95,6 +95,11 @@ impl State {
         }
     }
 
+    /// For whoever joins again, or asks.
+    fn still(&self) -> String {
+        self.left.iter().map(|l| format!("\nWhat it sent before still has to be deleted: {}. The board tries every hour.", page(&l.url))).collect()
+    }
+
     /// Asks the websites it has left to delete everything, until they have.
     fn goodbye(&mut self, bbs: &Store) -> Res<()> {
         let mut trouble = Ok(());
@@ -218,11 +223,12 @@ pub fn join(cfg: &Config, name: &str, area: &str) -> Res<String> {
     // If that fails, it has time
     let _ = s.goodbye(&bbs);
     let page = page(&cfg.map.url);
-    Ok(match s.hello(cfg, &bbs) {
+    let said = match s.hello(cfg, &bbs) {
         Ok(()) if there => format!("On the map it's called {name}, {area} now: {page}"),
         Ok(()) => format!("{name} joins the map. It shows up after about three hours: {page}"),
         Err(e) => format!("{name} joins the map, but the website can't be reached now: {e}.\nThe board tries again every hour."),
-    })
+    };
+    Ok(said + &s.still())
 }
 
 /// `minibbs map off`. From now on nothing is sent, also if the website can't be
@@ -242,19 +248,23 @@ pub fn leave(cfg: &Config) -> Res<String> {
     })
 }
 
-/// `minibbs map`: whether it's on the map, and exactly what was sent about the
-/// last hour. Changes nothing.
+/// `minibbs map`: whether it's on the map, and exactly what it sends. Changes
+/// nothing.
 pub fn status(cfg: &Config) -> Res<String> {
     let s = State::load(&Store::open(&cfg.db_path())?)?;
     let Some(m) = &s.on else {
         return Ok(if s.left.is_empty() {
             format!("Not on the map. To join, with a name for the board and its town:\n  {HOW}")
         } else {
-            "Off the map. What is still there gets deleted when the website can be reached.".into()
+            format!("Off the map.{}", s.still())
         });
     };
+    let hour = whole_hours(unix_now());
+    let silent = hour - 1 - m.done;
     let state = if !cfg.mesh.enabled {
-        "sends nothing to the map, because the board doesn't count what its radio hears: enabled = false under [mesh] in the settings"
+        "sends nothing to the map any more after its next restart, because the settings have enabled = false under [mesh]"
+    } else if m.done > 0 && silent > 24 {
+        "has sent nothing to the map for more than a day. The board tries every hour, and after a month it's off the map"
     } else if m.known {
         "is on the map"
     } else if m.done == 0 {
@@ -262,12 +272,11 @@ pub fn status(cfg: &Config) -> Res<String> {
     } else {
         "is the new name on the map when the website can be reached. The board tries every hour"
     };
-    let hour = whole_hours(unix_now());
     // People show this to others, so the secret stays out of it
     let report = report(cfg, "(only this board and the website know it)", m, hour - 1, hour).unwrap_or_else(|e| format!("It can't be read now: {e}"));
     Ok(format!(
-        "{}, {} {state}: {}\nTo leave it and delete everything there: sudo minibbs map off\n\nThis is what it sends about the last hour:\n\n{}",
-        m.name, m.area, page(&m.url), report.trim_end()
+        "{}, {} {state}: {}{}\nTo leave it and delete everything there: sudo minibbs map off\n\nAbout the last hour, it would send this now:\n\n{}",
+        m.name, m.area, page(&m.url), s.still(), report.trim_end()
     ))
 }
 
@@ -520,8 +529,17 @@ mod tests {
         heard.join().unwrap();
         assert!(status(&cfg).unwrap().starts_with("Mill Hill, Kraków is on the map"));
         let quiet = Config { mesh: crate::config::Mesh { enabled: false, ..cfg.mesh.clone() }, ..cfg.clone() };
-        assert!(status(&quiet).unwrap().starts_with("Mill Hill, Kraków sends nothing"));
+        assert!(status(&quiet).unwrap().starts_with("Mill Hill, Kraków sends nothing to the map any more after"));
         assert_eq!(every_hour(&quiet).unwrap(), "");
+
+        // A day without internet
+        let bbs = Store::open(&cfg.db_path()).unwrap();
+        let mut s = state(&cfg);
+        s.on.as_mut().unwrap().done -= 25;
+        s.save(&bbs).unwrap();
+        assert!(status(&cfg).unwrap().starts_with("Mill Hill, Kraków has sent nothing to the map for more than a day"));
+        s.on.as_mut().unwrap().done += 25;
+        s.save(&bbs).unwrap();
 
         // A new name that the website doesn't know yet
         moved(&mut cfg, NOWHERE);
@@ -552,7 +570,10 @@ mod tests {
         // The website that it left doesn't answer, and the new one does
         let (url, heard) = site(OK);
         cfg.map.url = url;
-        assert!(join(&cfg, "Hill", "Town").unwrap().starts_with("Hill joins the map."));
+        let said = join(&cfg, "Hill", "Town").unwrap();
+        let still = format!("\nWhat it sent before still has to be deleted: {}.", page(NOWHERE));
+        assert!(said.starts_with("Hill joins the map.") && said.contains(&still), "{said}");
+        assert!(status(&cfg).unwrap().contains(&still));
         assert!(heard.join().unwrap().contains("\nname Hill\n"));
         let s = state(&cfg);
         assert_eq!((s.left.len(), s.left[0].id.as_str(), s.left[0].url.as_str()), (1, old.as_str(), NOWHERE));
