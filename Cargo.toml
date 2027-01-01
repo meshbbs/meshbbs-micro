@@ -16,7 +16,7 @@ name = "minibbs"
 path = "src/main.rs"
 
 [dependencies]
-argon2 = "0.5"
+argon2 = "0.6"
 blake2 = "0.10"
 getrandom = "0.2"
 hmac = "0.12"
