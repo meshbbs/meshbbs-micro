@@ -19,7 +19,7 @@ use std::time::{Duration, Instant};
 use store::{MeshStore, Sample, DROPPED, MALFORMED};
 
 const QUEUE: usize = 256;
-const COMMIT_EVERY: Duration = Duration::from_secs(30);
+pub(crate) const COMMIT_EVERY: Duration = Duration::from_secs(30);
 
 pub enum Msg {
     /// One received packet: `snr*4`, RSSI, raw bytes.

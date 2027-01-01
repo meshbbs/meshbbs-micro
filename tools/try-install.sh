@@ -30,7 +30,8 @@ class Site(http.server.BaseHTTPRequestHandler):
 http.server.HTTPServer(("127.0.0.1", 8123), Site).serve_forever()
 EOF
 python3 /tmp/website.py 2>/dev/null &
-trap 'kill $!' EXIT
+website=$!
+trap 'kill $website' EXIT
 
 sudo mkdir -p /etc/meshbbs
 echo '[map]
